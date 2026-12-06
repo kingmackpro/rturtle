@@ -1,7 +1,7 @@
 -- rturtle setup manager
 local BASE="https://raw.githubusercontent.com/kingmackpro/rturtle/main/"
 local ROOT="/rturtle"
-local VERSION="2.1.4"
+local VERSION="2.2.0"
 local FILES={"remote.lua","turtle.lua","boot.lua","version.txt"}
 
 local function pause()
@@ -57,20 +57,25 @@ end
 local function updateFiles()
   fs.makeDir(ROOT)
   for _,name in ipairs(FILES) do
+    local temp=ROOT.."/"..name..".new"
     write("Downloading "..name.." ... ")
-    local ok,err=download(name,ROOT.."/"..name)
-    if ok then print("OK") else print("FAILED: "..tostring(err)); return false end
+    local ok,err=download(name,temp)
+    if not ok then
+      if fs.exists(temp) then fs.delete(temp) end
+      print("FAILED: "..tostring(err)); return false
+    end
+    local target=ROOT.."/"..name
+    if fs.exists(target) then fs.delete(target) end
+    fs.move(temp,target)
+    print("OK")
   end
 
-  -- Download the manager to a temporary file first. Replacing the currently
-  -- running setup.lua directly can leave the installed copy stale or truncated.
   write("Downloading setup.lua ... ")
   local temp=ROOT.."/setup.lua.new"
   local ok,err=download("setup.lua",temp)
   if not ok then
     if fs.exists(temp) then fs.delete(temp) end
-    print("FAILED: "..tostring(err))
-    return false
+    print("FAILED: "..tostring(err)); return false
   end
   local current=ROOT.."/setup.lua"
   if fs.exists(current) then fs.delete(current) end
@@ -99,19 +104,16 @@ local function configure(existing)
   if cfg.role=="turtle" then
     write("Allowed controller computer ID (blank = any matching-token controller) ["..tostring(cfg.controller_id or "any").."]: ")
     local controller=read()
-    if controller=="any" or controller=="*" then
-      cfg.controller_id=nil
+    if controller=="any" or controller=="*" then cfg.controller_id=nil
     elseif controller~="" then
       local n=tonumber(controller)
       if not n then print("Controller ID must be numeric, or enter 'any'."); return nil end
       cfg.controller_id=n
     end
-  else
-    cfg.controller_id=nil
-  end
+  else cfg.controller_id=nil end
 
   saveConfig(cfg)
-  print("Configuration saved. Updates will preserve this file.")
+  print("Configuration saved. Updates preserve this file.")
   return cfg
 end
 
@@ -146,7 +148,6 @@ local function main()
     local cfg=loadConfig()
     if not cfg then cfg=configure(nil); if not cfg then pause(); return end end
     if not updateFiles() then print("Update failed. Existing config was preserved."); pause(); return end
-    -- The just-downloaded setup is stored for later maintenance.
     installStartup()
     print("\nInstalled/updated successfully.")
     print("Role: "..cfg.role.." | version "..VERSION)
@@ -155,11 +156,7 @@ local function main()
     pause()
   elseif choice=="2" then
     local cfg=configure(loadConfig())
-    if cfg then
-      if not fs.exists(ROOT.."/boot.lua") then
-        print("Runtime not installed yet. Choose Install / Update next.")
-      end
-    end
+    if cfg and not fs.exists(ROOT.."/boot.lua") then print("Runtime not installed yet. Choose Install / Update next.") end
     pause()
   elseif choice=="3" then uninstall(); pause()
   else print("Goodbye.") end
