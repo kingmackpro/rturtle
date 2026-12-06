@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.3.5"
+local VERSION = "2.4.0"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -38,7 +38,9 @@ local function inventory()
   local items={}
   for slot=1,16 do
     local d=turtle.getItemDetail(slot)
-    if d then items[#items+1]={slot=slot,name=d.name,count=d.count,displayName=d.displayName,maxCount=d.maxCount} end
+    items[#items+1]={slot=slot,empty=d==nil,name=d and d.name or nil,
+      displayName=d and d.displayName or nil,count=d and d.count or 0,
+      maxCount=d and d.maxCount or nil}
   end
   return items
 end
@@ -49,7 +51,7 @@ local function status()
     running=running,activeRequest=activeRequest,inventory=inventory()}
 end
 
-local CAPS={"status","capabilities","inventory","exec","move","turn","get_all","deposit_all","deposit_filter","get_slot",
+local CAPS={"status","capabilities","inventory","exec","move","turn","place","inventory_move","equip_left","unequip_left","get_all","deposit_all","deposit_filter",
   "inventory_inspect","inventory_find","inventory_check","inventory_space","get_filter","cancel"}
 
 local function cancelled() return cancelRequested end
@@ -236,7 +238,7 @@ local function findItems(filter)
         else
           -- list() already includes the registry name; avoid an extra peripheral
           -- call for every occupied slot during ordinary exact-ID searches.
-          matched=item.name==filter
+          matched=matches(item,filter)
         end
         if matched then
           results[#results+1]={inventory=entry.name,slot=slot,name=item.name,count=item.count}
@@ -455,7 +457,96 @@ local function depositFilter(filter, turtleSlot, count)
   return true,{moved=moved,filter=filter}
 end
 
+-- Turtle-local inventory operations. These never inspect or alter the right upgrade.
+local function turtleSlotInfo(slot)
+  if slot<1 or slot>16 or slot%1~=0 then return false,"Turtle slot must be 1-16" end
+  local item=turtle.getItemDetail(slot)
+  return true,{slot=slot,empty=item==nil,name=item and item.name or nil,
+    displayName=item and item.displayName or nil,count=item and item.count or 0,
+    maxCount=item and item.maxCount or nil}
+end
+
+local function moveInventory(fromSlot,count,toSlot)
+  if fromSlot<1 or fromSlot>16 or fromSlot%1~=0 then return false,"Source slot must be 1-16" end
+  if toSlot<1 or toSlot>16 or toSlot%1~=0 then return false,"Destination slot must be 1-16" end
+  if fromSlot==toSlot then return false,"Source and destination slots must be different" end
+  local source=turtle.getItemDetail(fromSlot)
+  if not source then return true,{moved=0,reason="Source slot is empty",from=fromSlot,to=toSlot} end
+  local amount=count or source.count
+  if amount<1 or amount%1~=0 then return false,"Count must be a positive whole number" end
+  local dest=turtle.getItemDetail(toSlot)
+  if dest and dest.name~=source.name then return false,"Destination contains a different item" end
+  local limit=(dest and dest.maxCount) or source.maxCount or 64
+  local room=math.max(0,limit-(dest and dest.count or 0))
+  amount=math.min(amount,source.count,room)
+  if amount<=0 then return true,{moved=0,reason="Destination slot is full",from=fromSlot,to=toSlot} end
+  turtle.select(fromSlot)
+  local ok=turtle.transferTo(toSlot,amount)
+  return true,{moved=ok and amount or 0,from=fromSlot,to=toSlot,item=source.name}
+end
+
+local function placeBlock(slot,dir)
+  if slot<1 or slot>16 or slot%1~=0 then return false,"Slot must be 1-16" end
+  local item=turtle.getItemDetail(slot)
+  if not item then return false,"Selected source slot is empty" end
+  turtle.select(slot)
+  local ok,why
+  if dir=="u" then ok,why=turtle.placeUp()
+  elseif dir=="d" then ok,why=turtle.placeDown()
+  elseif dir=="f" or dir==nil then ok,why=turtle.place()
+  else return false,"Place direction must be f, u, or d" end
+  if not ok then return false,why or "Could not place block" end
+  return true,{placed=true,slot=slot,item=item.name,direction=dir or "f"}
+end
+
+local function leftIsModem()
+  if peripheral.getType("left")=="modem" then
+    local modemPeripheral=peripheral.wrap("left")
+    if modemPeripheral and type(modemPeripheral.isWireless)=="function" then
+      local ok,isWireless=pcall(modemPeripheral.isWireless)
+      if ok and isWireless then return true end
+    end
+    -- Treat every modem on the left as protected, even if its wireless state
+    -- cannot be read. The right side is never queried for equipment actions.
+    return true
+  end
+  return false
+end
+
+local function equipLeft(slot)
+  if slot<1 or slot>16 or slot%1~=0 then return false,"Slot must be 1-16" end
+  if leftIsModem() then return false,"Left-side modem is protected; equip/unequip is disabled" end
+  local item=turtle.getItemDetail(slot)
+  if not item then return false,"Selected inventory slot is empty" end
+  if item.name:lower():find("wireless_modem",1,true) then
+    return false,"Wireless modems are protected and cannot be equipped by rturtle"
+  end
+  turtle.select(slot)
+  local ok,why=turtle.equipLeft()
+  if not ok then return false,why or "Could not equip left attachment; it may be occupied or incompatible" end
+  return true,{equipped=true,side="left",slot=slot,item=item.name}
+end
+
+local function unequipLeft()
+  if leftIsModem() then return false,"Left-side modem is protected; unequip is disabled" end
+  local emptySlot
+  for slot=1,16 do if not turtle.getItemDetail(slot) then emptySlot=slot; break end end
+  if not emptySlot then return false,"Turtle inventory is full; free one slot before unequipping" end
+  turtle.select(emptySlot)
+  local ok,why=turtle.equipLeft()
+  if not ok then return false,why or "Could not unequip left attachment" end
+  local returned=turtle.getItemDetail(emptySlot)
+  if not returned then return false,"No attachment was returned to inventory" end
+  return true,{unequipped=true,side="left",slot=emptySlot,item=returned.name}
+end
+
 local function storage(token)
+  local equipSlot=tonumber(token:match("^e(%d+)$"))
+  if equipSlot then return equipLeft(equipSlot) end
+  if token=="u" then return unequipLeft() end
+  if token=="tc" then return true,{slots=inventory(),totalSlots=16} end
+  local turtleCheck=tonumber(token:match("^tc(%d+)$"))
+  if turtleCheck then return turtleSlotInfo(turtleCheck) end
   if token=="ga" then return getAll() end
   if token=="da" then return depositAll() end
   if token=="inv" then return true,{inventories=inspectInventories(false),detail="occupied slots only"} end
@@ -464,6 +555,16 @@ local function storage(token)
   if token=="c" then return checkAllSlots() end
   local slot=tonumber(token:match("^c(%d+)$"))
   if slot then return checkSlot(slot) end
+  local placeSlot,placeDir=token:match("^p(%d+)([fud]?)$")
+  if placeSlot then return placeBlock(tonumber(placeSlot),placeDir~="" and placeDir or "f") end
+  local moveFrom,moveRest=token:match("^m(%d+)(.*)$")
+  if moveFrom then
+    local countText=moveRest:match("^c(%d+)")
+    if countText then moveRest=moveRest:gsub("^c%d+","",1) end
+    local destText=moveRest:match("^t(%d+)$")
+    if not destText then return false,"Move syntax: m<source>t<destination>[c<count>] (example m1t2 or m1t2c20)" end
+    return moveInventory(tonumber(moveFrom),countText and tonumber(countText) or nil,tonumber(destText))
+  end
   local filter=token:match("^fi:(.+)$")
   if filter then return findItems(filter) end
   local count,item,dest=token:match("^gc(%d+)f(.+)$")
@@ -521,8 +622,8 @@ local function tokenRun(token,to,requestId)
     end
     return true,{completed=n}
   end
-  if token=="ga" or token=="da" or token=="inv" or token=="inv*" or token=="s" or token=="c" or token:match("^c%d+$")
-    or token:match("^fi:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" then
+  if token=="tc" or token:match("^tc%d+$") or token:match("^p%d+[fud]?$") or token:match("^m%d+") or token:match("^e%d+$") or token=="u" or token=="ga" or token=="da" or token=="inv" or token=="inv*" or token=="s" or token=="c" or token:match("^c%d+$")
+    or token:match("^fi:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" or token:match("^e%d+$") or token=="u" then
     return storage(token)
   end
   return false,"Unknown sequence token: "..token
@@ -550,7 +651,19 @@ local function handleRequest(sender,m)
   elseif command=="capabilities" then
     reply(sender,rid,command,"success",{kind="mining_turtle",version=VERSION,capabilities=CAPS,
       notes={"ga/da use normal suck/drop","filtered GET uses wired inventory-to-turtle transfers; legacy g<slot> commands use the front inventory","inv/fi/cN/s inspect compatible inventory peripherals"}})
-  elseif command=="inventory" then reply(sender,rid,command,"success",inventory())
+  elseif command=="inventory" then reply(sender,rid,command,"success",{slots=inventory(),totalSlots=16})
+  elseif command=="place" then
+    local ok,data=placeBlock(tonumber(args.slot) or 0,args.direction or "f")
+    reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
+  elseif command=="inventory_move" then
+    local ok,data=moveInventory(tonumber(args.from) or 0,tonumber(args.count),tonumber(args.to) or 0)
+    reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
+  elseif command=="equip_left" then
+    local ok,data=equipLeft(tonumber(args.slot) or 0)
+    reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
+  elseif command=="unequip_left" then
+    local ok,data=unequipLeft()
+    reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
   elseif command=="inventory_inspect" then reply(sender,rid,command,"success",{inventories=inspectInventories(false),detail="occupied slots only"})
   elseif command=="inventory_find" then
     local ok,data=findItems(args.filter); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
