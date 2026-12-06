@@ -439,10 +439,11 @@ local function storage(token)
   if sourceSlot then
     sourceSlot=tonumber(sourceSlot)
     local countText
-    countText,suffix=suffix:match("^c(%d+)(.*)$")
-    local destText
-    if not countText then countText=nil end
-    destText=suffix:match("^%.t(%d+)$")
+    local afterCount=suffix:match("^c(%d+)(.*)$")
+    if afterCount then
+      countText,suffix=suffix:match("^c(%d+)(.*)$")
+    end
+    local destText=suffix:match("^%.t(%d+)$")
     if suffix~="" and not destText then
       return false,"Invalid GET syntax. Use g<source-slot>[c<count>][.t<turtle-slot>]."
     end
