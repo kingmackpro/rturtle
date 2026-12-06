@@ -39,7 +39,7 @@ Run `run` with no arguments to enter run mode. Submit sequences directly, one pe
 - `p1`: place the block/item in turtle slot 1 in front; `p1u` / `p1d` place up/down.
 - `m1t2`: move the stack from turtle slot 1 to slot 2; `m1t2c20` moves up to 20.
 - `e3`: equip the item in slot 3 as the left upgrade. `u`: unequip the left upgrade into an empty inventory slot.
-- `tc`: inspect all 16 turtle inventory slots; `tc1`: inspect slot 1 only. These are separate from `c` / `c1`, which inspect external inventories.
+- `tc`: inspect all 16 turtle inventory slots; `tc1`: inspect slot 1 only. `tcf:dirt`, `tcf:minecraft:dirt`, `tcf:#logs`, or `tcf:*` filter the turtle inventory by item ID, tag, or all occupied slots. Unqualified item names match the path across namespaces (e.g. `tcf:dirt` matches `minecraft:dirt` and modded `example:dirt`); a namespaced ID restricts the match. These are separate from `c` / `c1` / `fi:`, which inspect external inventories.
 - `ga`: suck available items from the inventory in front.
 - `g1`: get the stack from slot 1 of the inventory directly in front.
 - `g1.t1`: get from source slot 1 into turtle slot 1.
