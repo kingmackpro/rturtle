@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.1.1"
+local VERSION = "2.1.2"
 local modem = false
 local selectedId, devices = nil, {}
 local seq = 0
@@ -19,7 +19,7 @@ if not modem then error("rturtle: no modem attached") end
 
 local function id()
   seq = seq + 1
-  return ("%d-%d-%d"):format(os.getComputerID(), os.epoch(true), seq)
+  return ("%d-%d-%d"):format(os.getComputerID(), os.epoch("utc"), seq)
 end
 
 local function packet(kind, fields)
