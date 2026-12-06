@@ -6,50 +6,50 @@ Universal Rednet controller and agent system for CC:Tweaked.
 
 On either the Advanced Computer or Mining Turtle, run:
 
-\`\`\`lua
+```lua
 wget run https://raw.githubusercontent.com/kingmackpro/rturtle/main/setup.lua
-\`\`\`
+```
 
 Choose **Install / Update**, select the device role, and enter the shared token. Repeat on the other device using the same token and the other role.
 
-The setup program installs the selected runtime, a persistent config, and a startup entry. It backs up an existing \`startup.lua\` before installing its own and restores that backup on uninstall.
+The setup program installs the selected runtime, a persistent config, and a startup entry. It backs up an existing `startup.lua` before installing its own and restores that backup on uninstall.
 
 ## Maintenance
 
 Run setup again at any time:
 
-\`\`\`lua
+```lua
 wget run https://raw.githubusercontent.com/kingmackpro/rturtle/main/setup.lua
-\`\`\`
+```
 
 - **Install / Update:** downloads the newest runtime and preserves config.
 - **Configure:** changes role, token, or turtle controller allowlist.
 - **Uninstall:** removes rturtle and restores the previous startup file.
 
-The installed setup manager is also stored at \`/rturtle/setup.lua\`. The shared config lives at \`/rturtle/config.lua\` and is not overwritten during updates.
+The installed setup manager is also stored at `/rturtle/setup.lua`. The shared config lives at `/rturtle/config.lua` and is not overwritten during updates.
 
 ## Controller commands
 
-\`devices\`, \`connect <id>\`, \`disconnect\`, \`caps\`, \`status\`, \`inventory\`, \`send <command> [text]\`, \`run <sequence>\`, \`cancel\`, \`help\`, \`quit\`.
+`devices`, `connect <id>`, `disconnect`, `caps`, `status`, `inventory`, `send <command> [text]`, `run <sequence>`, `cancel`, `help`, `quit`.
 
-The controller is generic: new agents can implement \`remote_system_v2\` and advertise their own capabilities without requiring controller code changes.
+The controller is generic: new agents can implement `remote_system_v2` and advertise their own capabilities without requiring controller code changes.
 
 ## Turtle sequence syntax
 
-- \`5f\`: forward five blocks, digging forward.
-- \`3b\`: backward three blocks.
-- \`2u\` / \`2v\`: up / down.
-- \`1r\` / \`1l\`: turn right / left.
-- \`ga\`: suck available items from the inventory in front.
-- \`da\`: deposit turtle inventory into the inventory in front.
-- \`dfminecraft:dirt\`: deposit matching dirt.
-- \`dfminecraft:dirt.t1\`: deposit matching dirt from turtle slot 1.
+- `5f`: forward five blocks, digging forward.
+- `3b`: backward three blocks.
+- `2u` / `2v`: up / down.
+- `1r` / `1l`: turn right / left.
+- `ga`: suck available items from the inventory in front.
+- `da`: deposit turtle inventory into the inventory in front.
+- `dfminecraft:dirt`: deposit matching dirt.
+- `dfminecraft:dirt.t1`: deposit matching dirt from turtle slot 1.
 
-Example: \`run 5f 1r 5f da\`.
+Example: `run 5f 1r 5f da`.
 
 ## Inventory limitations
 
-The base CC:Tweaked turtle API cannot select chest source/destination slots with \`suck()\`/\`drop()\`, and \`suck()\` cannot filter by item ID. Exact-slot transfers and filtered GET require an inventory-peripheral adapter. Unsupported operations report errors instead of claiming success.
+The base CC:Tweaked turtle API cannot select chest source/destination slots with `suck()`/`drop()`, and `suck()` cannot filter by item ID. Exact-slot transfers and filtered GET require an inventory-peripheral adapter. Unsupported operations report errors instead of claiming success.
 
 ## Security
 
