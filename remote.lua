@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.1.2"
+local VERSION = "2.1.4"
 local modem = false
 local selectedId, devices = nil, {}
 local seq = 0
