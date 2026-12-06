@@ -84,12 +84,12 @@ local function configure(existing)
   if cfg.role=="turtle" then
     write("Allowed controller computer ID (blank = any matching-token controller) ["..tostring(cfg.controller_id or "any").."]: ")
     local controller=read()
-    if controller~="" then
-      local n=tonumber(controller)
-      if not n then print("Controller ID must be numeric."); return nil end
-      cfg.controller_id=n
-    elseif controller=="any" or controller=="*" then
+    if controller=="any" or controller=="*" then
       cfg.controller_id=nil
+    elseif controller~="" then
+      local n=tonumber(controller)
+      if not n then print("Controller ID must be numeric, or enter 'any'."); return nil end
+      cfg.controller_id=n
     end
   else
     cfg.controller_id=nil
