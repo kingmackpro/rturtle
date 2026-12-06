@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.4.0"
+local VERSION = "2.4.1"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
