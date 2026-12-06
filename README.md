@@ -49,6 +49,7 @@ These commands scan all peripherals exposed with CC:Tweaked's generic `inventory
 - `fi:minecraft:dirt`: find exact item IDs across detected inventories.
 - `fi:#minecraft:logs`: find items whose detail exposes the requested item tag.
 - `fi:*`: list all occupied slots.
+- `c`: inspect every slot in every detected inventory.
 - `c1`: inspect slot 1 in every detected inventory; `c2`, etc. work the same way.
 - `s`: show per-slot free capacity and aggregate free capacity across detected inventories.
 
