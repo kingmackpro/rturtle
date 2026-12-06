@@ -57,6 +57,13 @@ The controller is generic: new agents can implement `remote_system_v2` and adver
 
 Example: `run 5f 1r 5f da`.
 
+
+## Performance and command batching
+
+Run-mode input is sent as **one Rednet request per line**. For example, `5f 1r 5f ga da` is sent as one sequence and parsed/executed on the turtle; individual sequence tokens are not sent as separate network commands. The turtle returns completion information at command boundaries rather than sending a network progress packet for every block.
+
+Movement checks for a block before attempting to dig, avoiding repeated dig attempts and waits when the path is already clear.
+
 ## Inventory limitations
 
 The base CC:Tweaked turtle API cannot select chest source/destination slots with `suck()`/`drop()`, and `suck()` cannot filter by item ID. Exact-slot transfers and filtered GET require an inventory-peripheral adapter. Unsupported operations report errors instead of claiming success.
