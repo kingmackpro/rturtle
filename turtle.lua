@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.1.4"
+local VERSION = "2.2.0"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -38,7 +38,7 @@ local function inventory()
   local items={}
   for slot=1,16 do
     local d=turtle.getItemDetail(slot)
-    if d then items[#items+1]={slot=slot,name=d.name,count=d.count,displayName=d.displayName} end
+    if d then items[#items+1]={slot=slot,name=d.name,count=d.count,displayName=d.displayName,maxCount=d.maxCount} end
   end
   return items
 end
@@ -49,7 +49,8 @@ local function status()
     running=running,activeRequest=activeRequest,inventory=inventory()}
 end
 
-local CAPS={"status","capabilities","inventory","exec","move","turn","get_all","deposit_all","deposit_filter","cancel"}
+local CAPS={"status","capabilities","inventory","exec","move","turn","get_all","deposit_all","deposit_filter",
+  "inventory_inspect","inventory_find","inventory_check","inventory_space","get_filter","cancel"}
 
 local function cancelled() return cancelRequested end
 local function fuelOK()
@@ -67,8 +68,6 @@ local function moveOne(dir)
   elseif dir=="v" then move,dig,attack=turtle.down,turtle.digDown,turtle.attackDown
   else return false,"Invalid movement direction" end
 
-  -- Only dig when a block is actually present. Calling dig() in an empty
-  -- space returns immediately, but retrying it with sleeps made every move slow.
   if dig and (dir=="f" and turtle.detect() or dir=="u" and turtle.detectUp() or dir=="v" and turtle.detectDown()) then
     local detect = dir=="f" and turtle.detect or dir=="u" and turtle.detectUp or turtle.detectDown
     for attempt=1,8 do
@@ -130,9 +129,195 @@ end
 
 local function matches(detail, filter)
   if not detail then return false end
-  if detail.name==filter then return true end
-  local path=detail.name:match("^[^:]+:(.+)$") or detail.name
-  return path==filter
+  if filter=="*" then return true end
+  if filter:sub(1,1)=="#" then
+    local tag=filter:sub(2)
+    return type(detail.tags)=="table" and detail.tags[tag]==true
+  end
+  return detail.name==filter
+end
+
+local function inventoryPeripherals()
+  local found={}
+  for _,name in ipairs(peripheral.getNames()) do
+    if peripheral.hasType(name,"inventory") then
+      local wrapped=peripheral.wrap(name)
+      if wrapped and type(wrapped.size)=="function" and type(wrapped.list)=="function" then
+        found[#found+1]={name=name,inv=wrapped}
+      end
+    end
+  end
+  table.sort(found,function(a,b) return a.name<b.name end)
+  return found
+end
+
+local function turtleStorage()
+  for _,name in ipairs(peripheral.getNames()) do
+    if peripheral.hasType(name,"turtle_storage") then
+      local wrapped=peripheral.wrap(name)
+      if wrapped and type(wrapped.pushItems)=="function" and type(wrapped.list)=="function" then
+        return name,wrapped
+      end
+    end
+  end
+  return nil,nil
+end
+
+local function slotLimit(inv,slot,detail)
+  if type(inv.getItemLimit)=="function" then
+    local ok,value=pcall(inv.getItemLimit,slot)
+    if ok and type(value)=="number" then return value end
+  end
+  if detail and type(detail.maxCount)=="number" then return detail.maxCount end
+  return 64
+end
+
+local function inspectInventories()
+  local result={}
+  for _,entry in ipairs(inventoryPeripherals()) do
+    local ok,size=pcall(entry.inv.size)
+    if ok and type(size)=="number" then
+      local okList,items=pcall(entry.inv.list)
+      if okList and type(items)=="table" then
+        local slots={}
+        for slot=1,size do
+          local item=items[slot]
+          local detail=item
+          if item and type(entry.inv.getItemDetail)=="function" then
+            local good,value=pcall(entry.inv.getItemDetail,slot)
+            if good and value then detail=value end
+          end
+          slots[#slots+1]={slot=slot,name=item and item.name or nil,count=item and item.count or 0,
+            max=slotLimit(entry.inv,slot,detail),displayName=detail and detail.displayName or nil}
+        end
+        result[#result+1]={name=entry.name,size=size,slots=slots}
+      end
+    end
+  end
+  return result
+end
+
+local function findItems(filter)
+  if type(filter)~="string" or filter=="" then return false,"Usage: fi:<item-id|#tag|*>" end
+  local results,total={},0
+  for _,entry in ipairs(inventoryPeripherals()) do
+    local ok,items=pcall(entry.inv.list)
+    if ok and type(items)=="table" then
+      for slot,item in pairs(items) do
+        local detail=item
+        if type(entry.inv.getItemDetail)=="function" then
+          local good,value=pcall(entry.inv.getItemDetail,slot)
+          if good and value then detail=value end
+        end
+        if matches(detail,filter) then
+          results[#results+1]={inventory=entry.name,slot=slot,name=item.name,count=item.count}
+          total=total+(item.count or 0)
+        end
+      end
+    end
+  end
+  table.sort(results,function(a,b) if a.inventory==b.inventory then return a.slot<b.slot end return a.inventory<b.inventory end)
+  return true,{filter=filter,matches=results,total=total}
+end
+
+local function checkSlot(slot)
+  if slot<1 then return false,"Slot must be 1 or greater" end
+  local results={}
+  for _,entry in ipairs(inventoryPeripherals()) do
+    local ok,size=pcall(entry.inv.size)
+    if ok and slot<=size then
+      local good,detail=pcall(entry.inv.getItemDetail,slot)
+      if good then
+        results[#results+1]={inventory=entry.name,slot=slot,empty=detail==nil,
+          name=detail and detail.name or nil,count=detail and detail.count or 0,
+          max=slotLimit(entry.inv,slot,detail),full=detail~=nil and detail.count>=slotLimit(entry.inv,slot,detail) or false}
+      end
+    end
+  end
+  return true,{slot=slot,results=results}
+end
+
+local function inventorySpace()
+  local result,total,empty,partial={},0,0,0
+  for _,entry in ipairs(inventoryPeripherals()) do
+    local ok,size=pcall(entry.inv.size)
+    if ok then
+      local good,items=pcall(entry.inv.list)
+      if good then
+        local slots={}
+        for slot=1,size do
+          local detail=items[slot]
+          local limit=slotLimit(entry.inv,slot,detail)
+          local count=detail and detail.count or 0
+          local free=math.max(0,limit-count)
+          total=total+free
+          if not detail then empty=empty+1 elseif free>0 then partial=partial+1 end
+          slots[#slots+1]={slot=slot,name=detail and detail.name or nil,count=count,limit=limit,free=free}
+        end
+        result[#result+1]={inventory=entry.name,slots=slots}
+      end
+    end
+  end
+  return {inventories=result,totalFree=total,emptySlots=empty,partialSlots=partial}
+end
+
+local function getFiltered(filter,count,destSlot)
+  if type(filter)~="string" or filter=="" then return false,"Missing item filter" end
+  count=tonumber(count)
+  if not count or count<1 or count%1~=0 then return false,"Item count must be a positive whole number" end
+  if destSlot and (destSlot<1 or destSlot>16 or destSlot%1~=0) then return false,"Turtle destination slot must be 1-16" end
+  local storageName,storage=turtleStorage()
+  if not storage then
+    return false,"Filtered GET requires CC:Tweaked turtle_storage (equip compatible storage on the turtle). No safe filtered turtle-inventory transfer adapter is available."
+  end
+  local sources=inventoryPeripherals()
+  if #sources==0 then return false,"No compatible inventory peripherals found. Connect inventories through wired modems or attach one directly." end
+
+  local moved,remaining=0,count
+  for _,entry in ipairs(sources) do
+    if remaining<=0 then break end
+    local ok,items=pcall(entry.inv.list)
+    if ok and type(items)=="table" then
+      for sourceSlot,item in pairs(items) do
+        if remaining<=0 then break end
+        local detail=item
+        if type(entry.inv.getItemDetail)=="function" then
+          local good,value=pcall(entry.inv.getItemDetail,sourceSlot)
+          if good and value then detail=value end
+        end
+        if matches(detail,filter) then
+          local storageItems={}
+          local storageOK,listed=pcall(storage.list)
+          if storageOK and type(listed)=="table" then storageItems=listed end
+          local stageSlot
+          for slot=1,storage.size() do
+            local staged=storageItems[slot]
+            if not staged or staged.name==item.name then stageSlot=slot; break end
+          end
+          if not stageSlot then
+            return true,{moved=moved,requested=count,remaining=remaining,filter=filter,
+              warning="Turtle storage staging inventory is full"}
+          end
+          local stageDetail=storageItems[stageSlot]
+          local stageLimit=(stageDetail and (stageDetail.maxCount or 64) or 64)
+          local stageFree=stageLimit-(stageDetail and stageDetail.count or 0)
+          local amount=math.min(remaining,item.count or 0,math.max(0,stageFree))
+          if amount>0 then
+            local pushedOK,pushed=pcall(entry.inv.pushItems,storageName,sourceSlot,amount,stageSlot)
+            if pushedOK and type(pushed)=="number" and pushed>0 then
+              local toTurtleOK,toTurtle=pcall(storage.pushItems,stageSlot,pushed,destSlot)
+              if toTurtleOK and type(toTurtle)=="number" and toTurtle>0 then
+                moved=moved+toTurtle
+                remaining=remaining-toTurtle
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  return true,{moved=moved,requested=count,remaining=remaining,filter=filter,
+    destinationSlot=destSlot or "any",complete=remaining==0}
 end
 
 local function depositFilter(filter, turtleSlot, count)
@@ -160,27 +345,36 @@ end
 local function storage(token)
   if token=="ga" then return getAll() end
   if token=="da" then return depositAll() end
+  if token=="inv" then return true,{inventories=inspectInventories()} end
+  if token=="s" then return true,inventorySpace() end
+  local slot=tonumber(token:match("^c(%d+)$"))
+  if slot then return checkSlot(slot) end
+  local filter=token:match("^fi:(.+)$")
+  if filter then return findItems(filter) end
+  local count,item,dest=token:match("^gc(%d+)f(.+)$")
+  if count then
+    local tslot=tonumber(item:match("%.t(%d+)$"))
+    if tslot then item=item:gsub("%.t%d+$","") end
+    return getFiltered(item,tonumber(count),tslot)
+  end
   if token:sub(1,1)=="d" then
     local body=token:sub(2)
     local tslot=tonumber(body:match("%.t(%d+)$") or body:match("t(%d+)$"))
     if tslot then body=body:gsub("%.?t%d+$","") end
-    local count=tonumber(body:match("c(%d+)"))
-    if count then body=body:gsub("c%d+","",1) end
-    local filter=body:match("^f(.+)$")
-    if filter then return depositFilter(filter,tslot,count) end
+    local n=tonumber(body:match("^c(%d+)"))
+    if n then body=body:gsub("^c%d+","",1) end
+    local itemFilter=body:match("^f(.+)$")
+    if itemFilter then return depositFilter(itemFilter,tslot,n) end
     if body=="" and tslot then
       turtle.select(tslot)
       local before=turtle.getItemCount(tslot)
-      if count then turtle.drop(count) else turtle.drop() end
+      if n then turtle.drop(n) else turtle.drop() end
       return true,{moved=before-turtle.getItemCount(tslot)}
     end
-    if body:match("^%d+$") then
-      return false,"Chest destination slot selection requires an inventory peripheral adapter; use da."
-    end
-  elseif token:sub(1,1)=="g" then
-    return false,"Exact chest-slot or filtered GET needs an inventory-peripheral adapter; use ga."
+    if body:match("^%d+$") then return false,"Chest destination slot selection requires an inventory peripheral adapter; use da." end
   end
-  return false,"Invalid storage command: "..token
+  if token:sub(1,1)=="g" then return false,"Invalid GET syntax. Use gc<count>f<item-id>[.t<turtle-slot>]." end
+  return false,"Invalid storage/inventory command: "..token
 end
 
 local function tokenRun(token,to,requestId)
@@ -196,7 +390,8 @@ local function tokenRun(token,to,requestId)
     end
     return true,{completed=n}
   end
-  if token=="ga" or token=="da" or token:sub(1,1)=="g" or token:sub(1,1)=="d" then
+  if token=="ga" or token=="da" or token=="inv" or token=="s" or token:match("^c%d+$")
+    or token:match("^fi:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" then
     return storage(token)
   end
   return false,"Unknown sequence token: "..token
@@ -223,8 +418,17 @@ local function handleRequest(sender,m)
   if command=="status" then reply(sender,rid,command,"success",status())
   elseif command=="capabilities" then
     reply(sender,rid,command,"success",{kind="mining_turtle",version=VERSION,capabilities=CAPS,
-      notes={"ga/da use normal suck/drop","filtered deposits supported","exact chest slots and filtered GET need an inventory adapter"}})
+      notes={"ga/da use normal suck/drop","filtered GET uses generic inventory peripherals plus turtle_storage","inv/fi/cN/s inspect compatible inventory peripherals"}})
   elseif command=="inventory" then reply(sender,rid,command,"success",inventory())
+  elseif command=="inventory_inspect" then reply(sender,rid,command,"success",{inventories=inspectInventories()})
+  elseif command=="inventory_find" then
+    local ok,data=findItems(args.filter); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
+  elseif command=="inventory_check" then
+    local ok,data=checkSlot(tonumber(args.slot) or 0); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
+  elseif command=="inventory_space" then reply(sender,rid,command,"success",inventorySpace())
+  elseif command=="get_filter" then
+    local ok,data=getFiltered(args.filter,args.count,args.destinationSlot)
+    reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
   elseif command=="get_all" then
     local ok,data=getAll(); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
   elseif command=="deposit_all" then
