@@ -16,33 +16,19 @@ The setup program installs the selected runtime, a persistent config, and a star
 
 ## Maintenance
 
-After the first installation, you do **not** need to fetch the setup program again. Run the local copy:
+After the first installation, run the installed manager:
 
 ```lua
 shell.run("/rturtle/setup.lua")
 ```
 
-The local setup manager can configure, update, or uninstall rturtle. Its **Install / Update** option fetches the latest project files from GitHub while preserving `/rturtle/config.lua`.
-
-To install on a new device, run the one-time bootstrap command:
-
-```lua
-wget run https://raw.githubusercontent.com/kingmackpro/rturtle/main/setup.lua
-```
-
-- **Install / Update:** downloads the newest runtime and preserves config.
-- **Configure:** changes role, token, or turtle controller allowlist.
-- **Uninstall:** removes rturtle and restores the previous startup file.
-
-The installed setup manager is also stored at `/rturtle/setup.lua`. The shared config lives at `/rturtle/config.lua` and is not overwritten during updates.
+Choose **Install / Update** to fetch the latest runtime. The updater downloads each file to a temporary path before replacing the installed copy, and preserves `/rturtle/config.lua`. If a download fails, the current installed file is left in place.
 
 ## Controller commands
 
 `devices`, `connect <id>`, `disconnect`, `caps`, `status`, `inventory`, `send <command> [text]`, `run [sequence]`, `cancel`, `help`, `quit`.
 
-Run `run` with no arguments to enter run mode. You can then submit sequences directly, one per line (for example, `5f 1r 5f ga da`) without typing `run` each time. Enter `exit` to leave run mode; `quit` closes the controller.
-
-The controller is generic: new agents can implement `remote_system_v2` and advertise their own capabilities without requiring controller code changes.
+Run `run` with no arguments to enter run mode. Submit sequences directly, one per line. Enter `exit` to leave run mode; `quit` closes the controller.
 
 ## Turtle sequence syntax
 
@@ -55,18 +41,31 @@ The controller is generic: new agents can implement `remote_system_v2` and adver
 - `dfminecraft:dirt`: deposit matching dirt.
 - `dfminecraft:dirt.t1`: deposit matching dirt from turtle slot 1.
 
-Example: `run 5f 1r 5f da`.
+## Inventory inspection commands
 
+These commands scan all peripherals exposed with CC:Tweaked's generic `inventory` type, including compatible modded inventories. Inventories attached directly or available over a connected wired-modem network can be discovered. Modded blocks which do not expose the generic inventory interface cannot be inspected by this adapter.
+
+- `inv`: list every detected inventory and every slot, including empty slots.
+- `fi:minecraft:dirt`: find exact item IDs across detected inventories.
+- `fi:#minecraft:logs`: find items whose detail exposes the requested item tag.
+- `fi:*`: list all occupied slots.
+- `c1`: inspect slot 1 in every detected inventory; `c2`, etc. work the same way.
+- `s`: show per-slot free capacity and aggregate free capacity across detected inventories.
+
+## Filtered extraction
+
+- `gc32fminecraft:dirt`: find dirt across detected inventories and request up to 32 items into any available turtle slot.
+- `gc32fminecraft:dirt.t1`: same, targeting turtle slot 1.
+
+Source inventories and source slots are always auto-detected; there is no source-slot suffix. The optional `.tN` suffix selects only the destination slot in the turtle.
+
+**Compatibility requirement:** filtered extraction uses a compatible CC:Tweaked `turtle_storage` peripheral as a staging adapter. It also needs the source inventory and staging peripheral to be reachable on a compatible wired peripheral network for `pushItems`. The turtle must have compatible storage equipped and exposed as `turtle_storage`. If this is unavailable, rturtle reports a clear error; it does not silently fall back to unfiltered `turtle.suck()`.
+
+The transfer is limited by the requested count, source contents, and turtle destination capacity. The response reports the actual moved amount and any remainder. Item tags are matched only when the inventory's item detail provides a `tags` table.
 
 ## Performance and command batching
 
-Run-mode input is sent as **one Rednet request per line**. For example, `5f 1r 5f ga da` is sent as one sequence and parsed/executed on the turtle; individual sequence tokens are not sent as separate network commands. The turtle returns completion information at command boundaries rather than sending a network progress packet for every block.
-
-Movement checks for a block before attempting to dig, avoiding repeated dig attempts and waits when the path is already clear.
-
-## Inventory limitations
-
-The base CC:Tweaked turtle API cannot select chest source/destination slots with `suck()`/`drop()`, and `suck()` cannot filter by item ID. Exact-slot transfers and filtered GET require an inventory-peripheral adapter. Unsupported operations report errors instead of claiming success.
+Run-mode input is sent as one Rednet request per line. Movement completion is reported at command boundaries rather than once per block.
 
 ## Security
 
