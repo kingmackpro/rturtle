@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.3.0"
+local VERSION = "2.3.1"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -172,26 +172,24 @@ local function slotLimit(inv,slot,detail)
   return 64
 end
 
-local function inspectInventories()
+local function inspectInventories(includeEmpty)
   local result={}
   for _,entry in ipairs(inventoryPeripherals()) do
-    local ok,size=pcall(entry.inv.size)
-    if ok and type(size)=="number" then
-      local okList,items=pcall(entry.inv.list)
-      if okList and type(items)=="table" then
-        local slots={}
-        for slot=1,size do
-          local item=items[slot]
-          local detail=item
-          if item and type(entry.inv.getItemDetail)=="function" then
-            local good,value=pcall(entry.inv.getItemDetail,slot)
-            if good and value then detail=value end
-          end
-          slots[#slots+1]={slot=slot,name=item and item.name or nil,count=item and item.count or 0,
-            max=slotLimit(entry.inv,slot,detail),displayName=detail and detail.displayName or nil}
+    local okSize,size=pcall(entry.inv.size)
+    local okList,items=pcall(entry.inv.list)
+    if okSize and type(size)=="number" and okList and type(items)=="table" then
+      local slots,occupied,total={},0,0
+      for slot=1,size do
+        local item=items[slot]
+        if item then
+          occupied=occupied+1
+          total=total+(item.count or 0)
+          slots[#slots+1]={slot=slot,name=item.name,count=item.count or 0}
+        elseif includeEmpty then
+          slots[#slots+1]={slot=slot,name=nil,count=0}
         end
-        result[#result+1]={name=entry.name,size=size,slots=slots}
       end
+      result[#result+1]={name=entry.name,size=size,occupied=occupied,totalItems=total,slots=slots}
     end
   end
   return result
@@ -200,16 +198,25 @@ end
 local function findItems(filter)
   if type(filter)~="string" or filter=="" then return false,"Usage: fi:<item-id|#tag|*>" end
   local results,total={},0
+  local wantsTags=filter:sub(1,1)=="#"
   for _,entry in ipairs(inventoryPeripherals()) do
     local ok,items=pcall(entry.inv.list)
     if ok and type(items)=="table" then
       for slot,item in pairs(items) do
-        local detail=item
-        if type(entry.inv.getItemDetail)=="function" then
-          local good,value=pcall(entry.inv.getItemDetail,slot)
-          if good and value then detail=value end
+        local matched=false
+        if filter=="*" then
+          matched=true
+        elseif wantsTags then
+          if type(entry.inv.getItemDetail)=="function" then
+            local good,detail=pcall(entry.inv.getItemDetail,slot)
+            matched=good and matches(detail,filter) or false
+          end
+        else
+          -- list() already includes the registry name; avoid an extra peripheral
+          -- call for every occupied slot during ordinary exact-ID searches.
+          matched=item.name==filter
         end
-        if matches(detail,filter) then
+        if matched then
           results[#results+1]={inventory=entry.name,slot=slot,name=item.name,count=item.count}
           total=total+(item.count or 0)
         end
@@ -421,7 +428,8 @@ end
 local function storage(token)
   if token=="ga" then return getAll() end
   if token=="da" then return depositAll() end
-  if token=="inv" then return true,{inventories=inspectInventories()} end
+  if token=="inv" then return true,{inventories=inspectInventories(false),detail="occupied slots only"} end
+  if token=="inv*" then return true,{inventories=inspectInventories(true),detail="all slots including empty"} end
   if token=="s" then return true,inventorySpace() end
   if token=="c" then return checkAllSlots() end
   local slot=tonumber(token:match("^c(%d+)$"))
@@ -483,7 +491,7 @@ local function tokenRun(token,to,requestId)
     end
     return true,{completed=n}
   end
-  if token=="ga" or token=="da" or token=="inv" or token=="s" or token=="c" or token:match("^c%d+$")
+  if token=="ga" or token=="da" or token=="inv" or token=="inv*" or token=="s" or token=="c" or token:match("^c%d+$")
     or token:match("^fi:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" then
     return storage(token)
   end
@@ -513,7 +521,7 @@ local function handleRequest(sender,m)
     reply(sender,rid,command,"success",{kind="mining_turtle",version=VERSION,capabilities=CAPS,
       notes={"ga/da use normal suck/drop","filtered GET uses wired inventory-to-turtle transfers; legacy g<slot> commands use the front inventory","inv/fi/cN/s inspect compatible inventory peripherals"}})
   elseif command=="inventory" then reply(sender,rid,command,"success",inventory())
-  elseif command=="inventory_inspect" then reply(sender,rid,command,"success",{inventories=inspectInventories()})
+  elseif command=="inventory_inspect" then reply(sender,rid,command,"success",{inventories=inspectInventories(false),detail="occupied slots only"})
   elseif command=="inventory_find" then
     local ok,data=findItems(args.filter); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
   elseif command=="inventory_check" then
