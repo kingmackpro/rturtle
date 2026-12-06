@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.4.2"
+local VERSION = "2.4.3"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -51,7 +51,7 @@ local function status()
     running=running,activeRequest=activeRequest,inventory=inventory()}
 end
 
-local CAPS={"status","capabilities","inventory","exec","move","turn","place","inventory_move","equip_left","unequip_left","get_all","deposit_all","deposit_filter",
+local CAPS={"status","capabilities","inventory","exec","move","turn","place","inventory_move","equip_right","unequip_right","get_all","deposit_all","deposit_filter",
   "inventory_inspect","inventory_find","inventory_check","inventory_space","turtle_inventory_find","get_filter","dig","move_dig","cancel"}
 
 local function cancelled() return cancelRequested end
@@ -538,51 +538,45 @@ local function placeBlock(slot,dir)
   return true,{placed=true,slot=slot,item=item.name,direction=dir or "f"}
 end
 
-local function leftIsModem()
-  if peripheral.getType("left")=="modem" then
-    local modemPeripheral=peripheral.wrap("left")
-    if modemPeripheral and type(modemPeripheral.isWireless)=="function" then
-      local ok,isWireless=pcall(modemPeripheral.isWireless)
-      if ok and isWireless then return true end
-    end
-    -- Treat every modem on the left as protected, even if its wireless state
-    -- cannot be read. The right side is never queried for equipment actions.
+local function rightIsModem()
+  if peripheral.getType("right")=="modem" then
+    -- The right attachment is the one rturtle manages. Never swap out a modem.
     return true
   end
   return false
 end
 
-local function equipLeft(slot)
+local function equipRight(slot)
   if slot<1 or slot>16 or slot%1~=0 then return false,"Slot must be 1-16" end
-  if leftIsModem() then return false,"Left-side modem is protected; equip/unequip is disabled" end
+  if rightIsModem() then return false,"Right-side modem is protected; equip is disabled" end
   local item=turtle.getItemDetail(slot)
   if not item then return false,"Selected inventory slot is empty" end
-  if item.name:lower():find("wireless_modem",1,true) then
-    return false,"Wireless modems are protected and cannot be equipped by rturtle"
+  if item.name:lower():find("modem",1,true) then
+    return false,"Modem items are protected and cannot be equipped by rturtle"
   end
   turtle.select(slot)
-  local ok,why=turtle.equipLeft()
-  if not ok then return false,why or "Could not equip left attachment; it may be occupied or incompatible" end
-  return true,{equipped=true,side="left",slot=slot,item=item.name}
+  local ok,why=turtle.equipRight()
+  if not ok then return false,why or "Could not equip right attachment; it may be occupied or incompatible" end
+  return true,{equipped=true,side="right",slot=slot,item=item.name}
 end
 
-local function unequipLeft()
-  if leftIsModem() then return false,"Left-side modem is protected; unequip is disabled" end
+local function unequipRight()
+  if rightIsModem() then return false,"Right-side modem is protected; unequip is disabled" end
   local emptySlot
   for slot=1,16 do if not turtle.getItemDetail(slot) then emptySlot=slot; break end end
   if not emptySlot then return false,"Turtle inventory is full; free one slot before unequipping" end
   turtle.select(emptySlot)
-  local ok,why=turtle.equipLeft()
-  if not ok then return false,why or "Could not unequip left attachment" end
+  local ok,why=turtle.equipRight()
+  if not ok then return false,why or "Could not unequip right attachment" end
   local returned=turtle.getItemDetail(emptySlot)
   if not returned then return false,"No attachment was returned to inventory" end
-  return true,{unequipped=true,side="left",slot=emptySlot,item=returned.name}
+  return true,{unequipped=true,side="right",slot=emptySlot,item=returned.name}
 end
 
 local function storage(token)
   local equipSlot=tonumber(token:match("^e(%d+)$"))
-  if equipSlot then return equipLeft(equipSlot) end
-  if token=="u" then return unequipLeft() end
+  if equipSlot then return equipRight(equipSlot) end
+  if token=="u" then return unequipRight() end
   if token=="tc" then return true,{slots=inventory(),totalSlots=16} end
   local digDir,digCount=token:match("^([fuv])d(%d+)$")
   if digDir then
@@ -731,11 +725,11 @@ local function handleRequest(sender,m)
   elseif command=="inventory_move" then
     local ok,data=moveInventory(tonumber(args.from) or 0,tonumber(args.count),tonumber(args.to) or 0)
     reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
-  elseif command=="equip_left" then
-    local ok,data=equipLeft(tonumber(args.slot) or 0)
+  elseif command=="equip_right" then
+    local ok,data=equipRight(tonumber(args.slot) or 0)
     reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
-  elseif command=="unequip_left" then
-    local ok,data=unequipLeft()
+  elseif command=="unequip_right" then
+    local ok,data=unequipRight()
     reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
   elseif command=="inventory_inspect" then reply(sender,rid,command,"success",{inventories=inspectInventories(false),detail="occupied slots only"})
   elseif command=="inventory_find" then
