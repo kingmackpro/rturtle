@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.1.4"
+local VERSION = "2.2.0"
 local modem = false
 local selectedId, devices = nil, {}
 local seq = 0
@@ -47,8 +47,10 @@ local function showHelp()
   print("rturtle universal remote v" .. VERSION)
   print("devices | connect <id> | disconnect | caps | status | inventory")
   print("send <command> [text] | run [sequence] | cancel | help | quit")
-  print("Type run to enter run mode; enter sequences directly, then exit to leave.")
-  print("Example: 5f 1r 5f ga da")
+  print("Run mode: movement + ga/da + inventory commands, one sequence per line.")
+  print("inv | fi:<item-id|#tag|*> | c<slot> | s")
+  print("gc<count>f<item-id> [optional .t<turtle-slot>]")
+  print("Examples: inv | fi:minecraft:dirt | c1 | s | gc32fminecraft:dirt.t1")
 end
 
 local function receiveLoop()
@@ -60,9 +62,7 @@ local function receiveLoop()
         print(("\n[DEVICE %d] %s"):format(sender, tostring(m.device and m.device.label or "unnamed")))
         print("  kind: " .. tostring(m.device and m.device.kind or "unknown"))
         print("  version: " .. tostring(m.device and m.device.version or "unknown"))
-        if m.device and m.device.capabilities then
-          print("  capabilities: " .. table.concat(m.device.capabilities, ", "))
-        end
+        if m.device and m.device.capabilities then print("  capabilities: " .. table.concat(m.device.capabilities, ", ")) end
         prompt()
       elseif m.type == "response" then
         print(("\n[%s] from %d · %s"):format(string.upper(tostring(m.status or "response")), sender, tostring(m.command or "")))
@@ -113,7 +113,7 @@ local function inputLoop()
     elseif cmd == "run" then
       if rest == "" then
         runMode = true
-        print("Run mode enabled. Enter a sequence directly; type exit to leave.")
+        print("Run mode enabled. Enter sequences directly; type exit to leave.")
       else
         send("request", {command="exec", args={text=rest}})
       end
@@ -125,5 +125,5 @@ local function inputLoop()
   end
 end
 
-print("rturtle controller v" .. VERSION .. " | computer " .. os.getComputerID())
+print("rturtle controller v"..VERSION.." | computer "..os.getComputerID())
 parallel.waitForAny(inputLoop, receiveLoop)
