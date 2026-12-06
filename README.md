@@ -36,6 +36,10 @@ Run `run` with no arguments to enter run mode. Submit sequences directly, one pe
 - `3b`: backward three blocks.
 - `2u` / `2v`: up / down.
 - `1r` / `1l`: turn right / left.
+- `p1`: place the block/item in turtle slot 1 in front; `p1u` / `p1d` place up/down.
+- `m1t2`: move the stack from turtle slot 1 to slot 2; `m1t2c20` moves up to 20.
+- `e3`: equip the item in slot 3 as the left upgrade. `u`: unequip the left upgrade into an empty inventory slot.
+- `tc`: inspect all 16 turtle inventory slots; `tc1`: inspect slot 1 only. These are separate from `c` / `c1`, which inspect external inventories.
 - `ga`: suck available items from the inventory in front.
 - `g1`: get the stack from slot 1 of the inventory directly in front.
 - `g1.t1`: get from source slot 1 into turtle slot 1.
@@ -80,3 +84,4 @@ Run-mode input is sent as one Rednet request per line. Movement completion is re
 ## Security
 
 The shared token is authentication, not encryption. Keep it private and use a private modem network. For turtle role configuration, set an allowed controller computer ID to restrict which computer can issue commands.
+\n\n## Attachment safety\n\nrturtle only calls the left-side equip API. The right attachment is never read or modified. Any modem detected on the left is treated as protected, and wireless modem items cannot be equipped through rturtle. Unequipping requires an empty turtle inventory slot; if the inventory is full, the command reports that no slot is available.\n
