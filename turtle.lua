@@ -480,9 +480,16 @@ local function moveInventory(fromSlot,count,toSlot)
   local room=math.max(0,limit-(dest and dest.count or 0))
   amount=math.min(amount,source.count,room)
   if amount<=0 then return true,{moved=0,reason="Destination slot is full",from=fromSlot,to=toSlot} end
+  local sourceBefore=turtle.getItemCount(fromSlot)
+  local destBefore=dest and dest.count or 0
   turtle.select(fromSlot)
-  local ok=turtle.transferTo(toSlot,amount)
-  return true,{moved=ok and amount or 0,from=fromSlot,to=toSlot,item=source.name}
+  local ok,why=turtle.transferTo(toSlot,amount)
+  local sourceAfter=turtle.getItemCount(fromSlot)
+  local destAfter=turtle.getItemCount(toSlot)
+  local moved=math.max(0,sourceBefore-sourceAfter)
+  return true,{moved=moved,from=fromSlot,to=toSlot,item=source.name,
+    destinationCountBefore=destBefore,destinationCountAfter=destAfter,
+    success=ok,reason=why}
 end
 
 local function placeBlock(slot,dir)
@@ -559,9 +566,12 @@ local function storage(token)
   if placeSlot then return placeBlock(tonumber(placeSlot),placeDir~="" and placeDir or "f") end
   local moveFrom,moveRest=token:match("^m(%d+)(.*)$")
   if moveFrom then
-    local countText=moveRest:match("^c(%d+)")
-    if countText then moveRest=moveRest:gsub("^c%d+","",1) end
-    local destText=moveRest:match("^t(%d+)$")
+    local countText,destText
+    destText,countText=moveRest:match("^t(%d+)c(%d+)$")
+    if not destText then
+      countText,destText=moveRest:match("^c(%d+)t(%d+)$")
+    end
+    if not destText then destText=moveRest:match("^t(%d+)$") end
     if not destText then return false,"Move syntax: m<source>t<destination>[c<count>] (example m1t2 or m1t2c20)" end
     return moveInventory(tonumber(moveFrom),countText and tonumber(countText) or nil,tonumber(destText))
   end
