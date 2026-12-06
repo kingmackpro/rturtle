@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.3.2"
+local VERSION = "2.3.3"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -249,54 +249,53 @@ end
 
 local function checkAllSlots()
   local results={}
+  local MAX_REPORTED=120
   for _,entry in ipairs(inventoryPeripherals()) do
     local ok,size=pcall(entry.inv.size)
     local good,items=pcall(entry.inv.list)
     if ok and type(size)=="number" and good and type(items)=="table" then
-      local slots={}
-      -- Build the full slot view locally from one list() snapshot.
-      local occupied=0
-      for slot=1,size do
-        local item=items[slot]
-        if item then occupied=occupied+1 end
-        slots[#slots+1]={slot=slot,empty=item==nil,name=item and item.name or nil,
-          count=item and item.count or 0}
+      local slots,occupied={},0
+      for slot,item in pairs(items) do
+        occupied=occupied+1
+        if #slots<MAX_REPORTED then
+          slots[#slots+1]={slot=slot,empty=false,name=item.name,count=item.count or 0}
+        end
       end
+      table.sort(slots,function(x,y) return x.slot<y.slot end)
       results[#results+1]={inventory=entry.name,size=size,occupied=occupied,
-        empty=size-occupied,slots=slots}
+        empty=math.max(0,size-occupied),slots=slots,
+        truncated=occupied>#slots,reported=#slots}
     end
   end
-  return true,{inventories=results}
+  return true,{inventories=results,note="c reports occupied slots only; at most 120 per inventory. Use inv for a compact overview."}
 end
 
 local function inventorySpace()
-  local result,total,empty,partial={},0,0,0
+  local result,total,empty,partial= {},0,0,0
   for _,entry in ipairs(inventoryPeripherals()) do
     local ok,size=pcall(entry.inv.size)
     local good,items=pcall(entry.inv.list)
     if ok and type(size)=="number" and good and type(items)=="table" then
-      local occupied,freeKnown=0,0
+      local occupied,freeKnown,partialHere=0,0,0
       for _,item in pairs(items) do
         occupied=occupied+1
         local limit=item.maxCount or 64
         local free=math.max(0,limit-(item.count or 0))
         freeKnown=freeKnown+free
-        if free>0 then partial=partial+1 end
+        if free>0 then partialHere=partialHere+1 end
       end
       local emptySlots=math.max(0,size-occupied)
-      -- Empty-slot capacity is estimated at the usual 64 items per slot.
-      -- Avoid getItemLimit() for every empty slot: that is especially costly
-      -- on large Create vaults and many peripherals.
       local estimatedFree=freeKnown+(emptySlots*64)
       total=total+estimatedFree
       empty=empty+emptySlots
+      partial=partial+partialHere
       result[#result+1]={inventory=entry.name,size=size,occupied=occupied,
         emptySlots=emptySlots,partialSlots=partialHere,estimatedFree=estimatedFree,
         freeInOccupiedSlots=freeKnown}
     end
   end
   return {inventories=result,totalEstimatedFree=total,emptySlots=empty,
-    partialSlots=partial,capacityNote="Empty slots estimated at 64 items each; occupied-slot free space uses item maxCount when available."}
+    partialSlots=partial,capacityNote="Empty slots estimated at 64 items each."}
 end
 
 local function turtleCapacity(itemName,destSlot,itemMax)
