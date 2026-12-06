@@ -1,44 +1,56 @@
 # rturtle — Project Report
 
-**Purpose:** Reusable and extensible Rednet control system for CC:Tweaked.  
-**Status:** Initial universal remote and mining-turtle agent implementation.
+**Version:** 2.1.0  
+**Purpose:** Universal Rednet control plane for CC:Tweaked computers and turtles.
 
-## Objective
+## Design
 
-Use one Advanced Computer terminal to discover devices, connect to a device, send generic commands, receive structured responses, display progress/events, and request cancellation. Adding a device capability should not require editing the universal remote.
+One generic Advanced Computer terminal discovers agents, selects a device, sends command requests, and receives structured responses and progress events. Device-specific behavior stays on the agent, so adding an agent capability does not require changing the controller.
 
-## Architecture
+## Files
 
-- **remote.lua:** generic terminal, discovery, target selection, generic request sending, response/event display.
-- **turtle.lua:** agent endpoint, capability advertisement, status and inventory reporting, movement, sequence execution, inventory actions.
-- **Protocol:** `remote_system_v2`; shared token; request IDs; discover/request/response/event/cancel message types.
-- **install.sh:** role picker, download, first-run token prompt and config generation.
+- \`setup.lua\`: interactive installer and maintenance manager.
+- \`config.lua\`: persistent per-device configuration; retained across updates.
+- \`startup.lua\`: managed boot entry, with backup/restore behavior.
+- \`boot.lua\`: selects the configured runtime role.
+- \`remote.lua\`: generic controller terminal.
+- \`turtle.lua\`: mining-turtle agent.
+- \`version.txt\`: release marker.
 
-## Implemented scope
+## Installer behavior
+
+1. Select controller or turtle role.
+2. Enter one shared token.
+3. Optionally restrict turtle commands to a controller computer ID.
+4. Download runtime files.
+5. Install a startup entry and preserve any existing startup script as a backup.
+6. On later updates, replace runtime files but retain \`config.lua\`.
+7. Provide configure and uninstall actions.
+
+## Implemented features
 
 - Modem detection and Rednet initialization.
-- Device discovery and capability listing.
-- Generic command envelope and structured responses.
-- Progress events and error responses.
-- Turtle status, fuel, and inventory reporting.
-- Forward/back/up/down movement and turns.
-- Space-separated command sequences.
-- Bulk inventory suck/drop.
-- Filtered deposits from turtle inventory.
-- Remote cancellation request handling.
+- Device discovery and capability advertisement.
+- Generic request/response/event message structure.
+- Status and inventory reporting.
+- Turtle movement, turning, and sequence execution.
+- Bulk suck/drop inventory operations.
+- Filtered deposit from turtle inventory.
+- Cancellation requests during sequence execution.
+- Persistent setup configuration and startup integration.
 
 ## Known limitations
 
-1. Standard turtle `suck()` and `drop()` do not accept chest source/destination slot numbers.
-2. Standard `suck()` cannot filter incoming items by registry ID. Filtered GET needs an inventory-peripheral bridge able to inspect and move from the source inventory.
-3. Test on the target CC:Tweaked version before using in a valuable world.
-4. The shared token is not encryption. Keep it private and use a private modem network.
-5. The shell installer depends on shell and wget support; manual installation remains the fallback.
+- Standard \`turtle.suck()\` and \`turtle.drop()\` cannot address chest slots.
+- Standard \`suck()\` cannot filter incoming items by registry ID.
+- Exact chest-slot movement and filtered GET need a compatible inventory-peripheral adapter.
+- The setup script requires CC:Tweaked HTTP API access.
+- The shared token is not encrypted in transit.
+- Test on the exact modpack/CC:Tweaked release before using in a valuable world.
 
 ## Next milestones
 
-- Implement a tested exact-slot inventory adapter.
-- Add reliable asynchronous job execution and cancellation tests.
-- Add optional controller allowlisting to the setup wizard.
-- Publish command metadata so the remote can offer interactive argument prompts.
-- Add parser/protocol test coverage.
+- Implement and test a peripheral-based inventory adapter.
+- Add parser/protocol automated tests.
+- Add command metadata and generic argument prompts.
+- Add multi-device task scheduling and resumable jobs.

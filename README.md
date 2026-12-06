@@ -1,59 +1,56 @@
 # rturtle
 
-Universal Rednet command and telemetry system for CC:Tweaked.
+Universal Rednet controller and agent system for CC:Tweaked.
 
-## Quick installation
+## Install
 
-On a CC:Tweaked computer with `wget` and shell support:
+On either the Advanced Computer or Mining Turtle, run:
 
-```sh
-wget https://raw.githubusercontent.com/kingmackpro/rturtle/main/install.sh install.sh
-sh install.sh
-```
+\`\`\`lua
+wget run https://raw.githubusercontent.com/kingmackpro/rturtle/main/setup.lua
+\`\`\`
 
-Choose Advanced Computer (remote) or Mining Turtle (agent). The installer downloads the selected program and creates a shared token configuration on first run. Copy the same generated token to every peer.
+Choose **Install / Update**, select the device role, and enter the shared token. Repeat on the other device using the same token and the other role.
 
-If the shell installer is unavailable in your CC:Tweaked build, manually download the Lua script and set the same `TOKEN` in both programs.
+The setup program installs the selected runtime, a persistent config, and a startup entry. It backs up an existing \`startup.lua\` before installing its own and restores that backup on uninstall.
 
-## Manual setup
+## Maintenance
 
-1. Attach a modem to each device.
-2. Download `remote.lua` to the Advanced Computer.
-3. Download `turtle.lua` to the Mining Turtle.
-4. Set the same long random `TOKEN` in both files.
-5. Run `lua turtle.lua` on the turtle and `lua remote.lua` on the controller.
+Run setup again at any time:
 
-The shared token is authentication, not encryption. Keep the modem network private.
+\`\`\`lua
+wget run https://raw.githubusercontent.com/kingmackpro/rturtle/main/setup.lua
+\`\`\`
 
-## Remote commands
+- **Install / Update:** downloads the newest runtime and preserves config.
+- **Configure:** changes role, token, or turtle controller allowlist.
+- **Uninstall:** removes rturtle and restores the previous startup file.
 
-- `devices` — discover agents
-- `connect <id>` — select a device
-- `caps` — request capabilities
-- `status` — request status
-- `send <command> [text]` — send a command name and text
-- `run <sequence>` — run a turtle sequence using `exec`
-- `cancel` — request cancellation
+The installed setup manager is also stored at \`/rturtle/setup.lua\`. The shared config lives at \`/rturtle/config.lua\` and is not overwritten during updates.
+
+## Controller commands
+
+\`devices\`, \`connect <id>\`, \`disconnect\`, \`caps\`, \`status\`, \`inventory\`, \`send <command> [text]\`, \`run <sequence>\`, \`cancel\`, \`help\`, \`quit\`.
+
+The controller is generic: new agents can implement \`remote_system_v2\` and advertise their own capabilities without requiring controller code changes.
 
 ## Turtle sequence syntax
 
-- `5f` — forward five blocks, digging forward
-- `3b` — backward three blocks
-- `2u` / `2v` — up / down
-- `1r` / `1l` — turn right / left
-- `ga` — suck available items from the inventory in front
-- `da` — deposit turtle inventory into the inventory in front
-- `dfminecraft:dirt` — deposit matching dirt
-- `dfminecraft:dirt.t1` — deposit matching dirt from turtle slot 1
+- \`5f\`: forward five blocks, digging forward.
+- \`3b\`: backward three blocks.
+- \`2u\` / \`2v\`: up / down.
+- \`1r\` / \`1l\`: turn right / left.
+- \`ga\`: suck available items from the inventory in front.
+- \`da\`: deposit turtle inventory into the inventory in front.
+- \`dfminecraft:dirt\`: deposit matching dirt.
+- \`dfminecraft:dirt.t1\`: deposit matching dirt from turtle slot 1.
 
-Example: `run 5f 1r 5f da`
+Example: \`run 5f 1r 5f da\`.
 
-## Inventory API limitations
+## Inventory limitations
 
-The standard CC:Tweaked `turtle.suck()` and `turtle.drop()` APIs cannot select chest source/destination slots. `suck()` also cannot filter incoming items by registry ID. Exact-slot transfers and filtered GET need an inventory-peripheral adapter exposing both inventories. Bulk suck/drop and filtered deposits are supported.
+The base CC:Tweaked turtle API cannot select chest source/destination slots with \`suck()\`/\`drop()\`, and \`suck()\` cannot filter by item ID. Exact-slot transfers and filtered GET require an inventory-peripheral adapter. Unsupported operations report errors instead of claiming success.
 
-## Protocol
+## Security
 
-Protocol: `remote_system_v2`. Messages use a shared token, message type, request ID, command/arguments, and response/event payloads. The remote is device-agnostic; future device agents can implement the same protocol and advertise new capabilities.
-
-See [REPORT.md](REPORT.md) for architecture, scope, limitations, and milestones.
+The shared token is authentication, not encryption. Keep it private and use a private modem network. For turtle role configuration, set an allowed controller computer ID to restrict which computer can issue commands.
