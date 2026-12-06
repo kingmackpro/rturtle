@@ -183,7 +183,7 @@ local function inspectInventories(includeEmpty)
       for slot,item in pairs(items) do
         occupied=occupied+1
         total=total+(item.count or 0)
-        slots[#slots+1]={slot=slot,name=item.name,count=item.count or 0}
+        if #slots<120 then slots[#slots+1]={slot=slot,name=item.name,count=item.count or 0} end
       end
       if includeEmpty then
         for slot=1,size do
@@ -192,7 +192,7 @@ local function inspectInventories(includeEmpty)
       end
       table.sort(slots,function(a,b) return a.slot<b.slot end)
       result[#result+1]={name=entry.name,size=size,occupied=occupied,totalItems=total,
-        empty=size-occupied,slots=slots}
+        empty=size-occupied,slots=slots,truncated=occupied>#slots,reported=#slots}
     end
   end
   return result
