@@ -52,7 +52,7 @@ local function status()
 end
 
 local CAPS={"status","capabilities","inventory","exec","move","turn","place","inventory_move","equip_left","unequip_left","get_all","deposit_all","deposit_filter",
-  "inventory_inspect","inventory_find","inventory_check","inventory_space","get_filter","cancel"}
+  "inventory_inspect","inventory_find","inventory_check","inventory_space","turtle_inventory_find","get_filter","cancel"}
 
 local function cancelled() return cancelRequested end
 local function fuelOK()
@@ -458,6 +458,24 @@ local function depositFilter(filter, turtleSlot, count)
 end
 
 -- Turtle-local inventory operations. These never inspect or alter the right upgrade.
+local function turtleFindItems(filter)
+  if type(filter)~="string" or filter=="" then
+    return false,"Usage: tcf:<item-id|#tag|*>"
+  end
+  filter=normalizeFilter(filter)
+  local results,total= {},0
+  for slot=1,16 do
+    local detail=turtle.getItemDetail(slot)
+    if matches(detail,filter) then
+      results[#results+1]={slot=slot,name=detail.name,
+        displayName=detail.displayName,count=detail.count or 0,
+        maxCount=detail.maxCount}
+      total=total+(detail.count or 0)
+    end
+  end
+  return true,{filter=filter,matches=results,total=total,slotsMatched=#results}
+end
+
 local function turtleSlotInfo(slot)
   if slot<1 or slot>16 or slot%1~=0 then return false,"Turtle slot must be 1-16" end
   local item=turtle.getItemDetail(slot)
@@ -575,6 +593,8 @@ local function storage(token)
     if not destText then return false,"Move syntax: m<source>t<destination>[c<count>] (example m1t2 or m1t2c20)" end
     return moveInventory(tonumber(moveFrom),countText and tonumber(countText) or nil,tonumber(destText))
   end
+  local turtleFilter=token:match("^tcf:(.+)$")
+  if turtleFilter then return turtleFindItems(turtleFilter) end
   local filter=token:match("^fi:(.+)$")
   if filter then return findItems(filter) end
   local count,item,dest=token:match("^gc(%d+)f(.+)$")
@@ -633,7 +653,7 @@ local function tokenRun(token,to,requestId)
     return true,{completed=n}
   end
   if token=="tc" or token:match("^tc%d+$") or token:match("^p%d+[fud]?$") or token:match("^m%d+") or token:match("^e%d+$") or token=="u" or token=="ga" or token=="da" or token=="inv" or token=="inv*" or token=="s" or token=="c" or token:match("^c%d+$")
-    or token:match("^fi:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" or token:match("^e%d+$") or token=="u" then
+    or token:match("^fi:") or token:match("^tcf:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" or token:match("^e%d+$") or token=="u" then
     return storage(token)
   end
   return false,"Unknown sequence token: "..token
@@ -677,6 +697,8 @@ local function handleRequest(sender,m)
   elseif command=="inventory_inspect" then reply(sender,rid,command,"success",{inventories=inspectInventories(false),detail="occupied slots only"})
   elseif command=="inventory_find" then
     local ok,data=findItems(args.filter); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
+  elseif command=="turtle_inventory_find" then
+    local ok,data=turtleFindItems(args.filter); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
   elseif command=="inventory_check" then
     local ok,data=checkSlot(tonumber(args.slot) or 0); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
   elseif command=="inventory_space" then reply(sender,rid,command,"success",inventorySpace())
