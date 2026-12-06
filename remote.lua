@@ -2,10 +2,15 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.1.0"
+local VERSION = "2.1.1"
 local modem = false
 local selectedId, devices = nil, {}
 local seq = 0
+local runMode = false
+
+local function prompt()
+  write(runMode and "run> " or "> ")
+end
 
 for _, side in ipairs({"top","bottom","left","right","front","back"}) do
   if peripheral.getType(side) == "modem" then rednet.open(side); modem = true end
@@ -14,7 +19,7 @@ if not modem then error("rturtle: no modem attached") end
 
 local function id()
   seq = seq + 1
-  return ("%d-%d-%d"):format(os.getComputerID(), os.epoch("utc"), seq)
+  return ("%d-%d-%d"):format(os.getComputerID(), os.epoch(true), seq)
 end
 
 local function packet(kind, fields)
@@ -41,8 +46,9 @@ end
 local function showHelp()
   print("rturtle universal remote v" .. VERSION)
   print("devices | connect <id> | disconnect | caps | status | inventory")
-  print("send <command> [text] | run <sequence> | cancel | help | quit")
-  print("Example: run 5f 1r 5f ga da")
+  print("send <command> [text] | run [sequence] | cancel | help | quit")
+  print("Type run to enter run mode; enter sequences directly, then exit to leave.")
+  print("Example: 5f 1r 5f ga da")
 end
 
 local function receiveLoop()
@@ -57,16 +63,16 @@ local function receiveLoop()
         if m.device and m.device.capabilities then
           print("  capabilities: " .. table.concat(m.device.capabilities, ", "))
         end
-        write("> ")
+        prompt()
       elseif m.type == "response" then
         print(("\n[%s] from %d · %s"):format(string.upper(tostring(m.status or "response")), sender, tostring(m.command or "")))
         if m.data ~= nil then dump(m.data, 2) end
         if m.error then print("  error: " .. tostring(m.error)) end
-        write("> ")
+        prompt()
       elseif m.type == "event" then
         print(("\n[EVENT %d] %s"):format(sender, tostring(m.event)))
         if m.data then dump(m.data, 2) end
-        write("> ")
+        prompt()
       end
     end
   end
@@ -75,11 +81,21 @@ end
 local function inputLoop()
   showHelp()
   while true do
-    write("> ")
+    prompt()
     local line = read()
     local cmd, rest = line:match("^(%S+)%s*(.-)$")
     cmd, rest = cmd or "", rest or ""
-    if cmd == "quit" or cmd == "exit" then return
+    if cmd == "quit" then return
+    elseif runMode and cmd == "exit" then
+      runMode = false
+      print("Exited run mode.")
+    elseif runMode and cmd == "help" then
+      showHelp()
+    elseif runMode and (cmd == "cancel" or cmd == "stop") then
+      send("cancel", {reason="controller request"})
+    elseif runMode and line ~= "" then
+      send("request", {command="exec", args={text=line}})
+    elseif cmd == "exit" then return
     elseif cmd == "help" then showHelp()
     elseif cmd == "devices" then
       devices = {}
@@ -95,8 +111,12 @@ local function inputLoop()
     elseif cmd == "inventory" then send("request", {command="inventory", args={}})
     elseif cmd == "cancel" or cmd == "stop" then send("cancel", {reason="controller request"})
     elseif cmd == "run" then
-      if rest == "" then print("Usage: run <sequence>")
-      else send("request", {command="exec", args={text=rest}}) end
+      if rest == "" then
+        runMode = true
+        print("Run mode enabled. Enter a sequence directly; type exit to leave.")
+      else
+        send("request", {command="exec", args={text=rest}})
+      end
     elseif cmd == "send" then
       local name, args = rest:match("^(%S+)%s*(.-)$")
       if name then send("request", {command=name, args={raw=args, text=args}})
