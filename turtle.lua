@@ -69,7 +69,7 @@ local function moveOne(dir)
 
   -- Only dig when a block is actually present. Calling dig() in an empty
   -- space returns immediately, but retrying it with sleeps made every move slow.
-  if dig and dig and (dir=="f" and turtle.detect() or dir=="u" and turtle.detectUp() or dir=="v" and turtle.detectDown()) then
+  if dig and (dir=="f" and turtle.detect() or dir=="u" and turtle.detectUp() or dir=="v" and turtle.detectDown()) then
     local detect = dir=="f" and turtle.detect or dir=="u" and turtle.detectUp or turtle.detectDown
     for attempt=1,8 do
       if cancelled() then return false,"Cancelled" end
@@ -239,7 +239,6 @@ local function handleRequest(sender,m)
     for i=1,count do
       local ok,why=moveOne(args.direction)
       if not ok then reply(sender,rid,command,"error",{completed=i-1},why); return end
-      event(sender,rid,"progress",{completed=i,total=count})
     end
     reply(sender,rid,command,"success",{moved=count})
   elseif command=="exec" then
