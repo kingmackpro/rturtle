@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.2.0"
+local VERSION = "2.3.0"
 local modem = false
 local selectedId, devices = nil, {}
 local seq = 0
@@ -49,8 +49,8 @@ local function showHelp()
   print("send <command> [text] | run [sequence] | cancel | help | quit")
   print("Run mode: movement + ga/da + inventory commands, one sequence per line.")
   print("inv | fi:<item-id|#tag|*> | c<slot> | s")
-  print("gc<count>f<item-id> [optional .t<turtle-slot>]")
-  print("Examples: inv | fi:minecraft:dirt | c1 | s | gc32fminecraft:dirt.t1")
+  print("g<source-slot>[c<count>][.t<turtle-slot>] | gc<count>f<item-id>[.t<turtle-slot>]")
+  print("Examples: g1 | g1.t1 | g1c20.t2 | inv | fi:minecraft:dirt | gc32fminecraft:dirt.t1")
 end
 
 local function receiveLoop()
