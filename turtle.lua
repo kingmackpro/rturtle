@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.2.0"
+local VERSION = "2.3.0"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -49,7 +49,7 @@ local function status()
     running=running,activeRequest=activeRequest,inventory=inventory()}
 end
 
-local CAPS={"status","capabilities","inventory","exec","move","turn","get_all","deposit_all","deposit_filter",
+local CAPS={"status","capabilities","inventory","exec","move","turn","get_all","deposit_all","deposit_filter","get_slot",
   "inventory_inspect","inventory_find","inventory_check","inventory_space","get_filter","cancel"}
 
 local function cancelled() return cancelRequested end
@@ -302,14 +302,66 @@ local function turtleCapacity(itemName,destSlot,itemMax)
   return total
 end
 
+
+local function wiredModemName()
+  for _,side in ipairs({"top","bottom","left","right","front","back"}) do
+    if peripheral.getType(side)=="modem" then
+      local m=peripheral.wrap(side)
+      if m and type(m.isWireless)=="function" and type(m.getNameLocal)=="function" then
+        local okWireless,wireless=pcall(m.isWireless)
+        if okWireless and not wireless then
+          local okName,name=pcall(m.getNameLocal)
+          if okName and type(name)=="string" and name~="" then return name end
+        end
+      end
+    end
+  end
+  return nil
+end
+
+-- Legacy GET commands read an exact slot from the inventory directly in front.
+-- The front inventory pushes directly into this turtle over a wired modem.
+local function getSourceSlot(sourceSlot,count,destSlot)
+  if sourceSlot<1 then return false,"Source slot must be 1 or greater" end
+  if destSlot and (destSlot<1 or destSlot>16 or destSlot%1~=0) then
+    return false,"Turtle destination slot must be 1-16"
+  end
+  local source=peripheral.wrap("front")
+  if not source or not peripheral.hasType("front","inventory")
+      or type(source.list)~="function" or type(source.pushItems)~="function" then
+    return false,"Legacy GET needs an inventory directly in front of the turtle"
+  end
+  local okSize,size=pcall(source.size)
+  if not okSize or type(size)~="number" or sourceSlot>size then
+    return false,"Source slot is outside the front inventory"
+  end
+  local okList,items=pcall(source.list)
+  if not okList or type(items)~="table" then return false,"Could not read front inventory" end
+  local item=items[sourceSlot]
+  if not item then return true,{moved=0,sourceSlot=sourceSlot,reason="Source slot is empty"} end
+  local amount=count or item.count
+  if amount<1 or amount%1~=0 then return false,"Count must be a positive whole number" end
+  amount=math.min(amount,item.count or 0)
+  local modemName=wiredModemName()
+  if not modemName then
+    return false,"Exact-slot GET needs a wired modem on the turtle. Wireless modems cannot transfer inventory items."
+  end
+  local before=destSlot and turtle.getItemCount(destSlot) or nil
+  local callOK,moved=pcall(source.pushItems,modemName,sourceSlot,amount,destSlot)
+  if not callOK then return false,"Inventory transfer failed: "..tostring(moved) end
+  moved=tonumber(moved) or 0
+  return true,{moved=moved,requested=amount,sourceSlot=sourceSlot,
+    destinationSlot=destSlot or "any",item=item.name,complete=moved==amount}
+end
+
 local function getFiltered(filter,count,destSlot)
   if type(filter)~="string" or filter=="" then return false,"Missing item filter" end
   count=tonumber(count)
   if not count or count<1 or count%1~=0 then return false,"Item count must be a positive whole number" end
   if destSlot and (destSlot<1 or destSlot>16 or destSlot%1~=0) then return false,"Turtle destination slot must be 1-16" end
-  local storageName,storage=turtleStorage()
-  if not storage then
-    return false,"Filtered GET requires CC:Tweaked turtle_storage (equip compatible storage on the turtle). No safe filtered turtle-inventory transfer adapter is available."
+  local modemName=wiredModemName()
+  if not modemName then
+    return false,"Filtered GET needs a wired modem on the turtle. Wireless modems cannot transfer inventory items."
   end
   local sources=inventoryPeripherals()
   if #sources==0 then return false,"No compatible inventory peripherals found. Connect inventories through wired modems or attach one directly." end
@@ -327,31 +379,13 @@ local function getFiltered(filter,count,destSlot)
           if good and value then detail=value end
         end
         if matches(detail,filter) then
-          local storageItems={}
-          local storageOK,listed=pcall(storage.list)
-          if storageOK and type(listed)=="table" then storageItems=listed end
-          local stageSlot
-          for slot=1,storage.size() do
-            local staged=storageItems[slot]
-            if not staged or staged.name==item.name then stageSlot=slot; break end
-          end
-          if not stageSlot then
-            return true,{moved=moved,requested=count,remaining=remaining,filter=filter,
-              warning="Turtle storage staging inventory is full"}
-          end
-          local stageDetail=storageItems[stageSlot]
-          local stageLimit=(stageDetail and (stageDetail.maxCount or 64) or 64)
-          local stageFree=stageLimit-(stageDetail and stageDetail.count or 0)
           local turtleFree=turtleCapacity(item.name,destSlot,detail and detail.maxCount)
-          local amount=math.min(remaining,item.count or 0,math.max(0,stageFree),turtleFree)
+          local amount=math.min(remaining,item.count or 0,turtleFree)
           if amount>0 then
-            local pushedOK,pushed=pcall(entry.inv.pushItems,storageName,sourceSlot,amount,stageSlot)
+            local pushedOK,pushed=pcall(entry.inv.pushItems,modemName,sourceSlot,amount,destSlot)
             if pushedOK and type(pushed)=="number" and pushed>0 then
-              local toTurtleOK,toTurtle=pcall(storage.pushItems,stageSlot,pushed,destSlot)
-              if toTurtleOK and type(toTurtle)=="number" and toTurtle>0 then
-                moved=moved+toTurtle
-                remaining=remaining-toTurtle
-              end
+              moved=moved+pushed
+              remaining=remaining-pushed
             end
           end
         end
@@ -399,6 +433,21 @@ local function storage(token)
     local tslot=tonumber(item:match("%.t(%d+)$"))
     if tslot then item=item:gsub("%.t%d+$","") end
     return getFiltered(item,tonumber(count),tslot)
+  end
+  -- Restored legacy GET syntax: g<source-slot>[c<count>][.t<turtle-slot>]
+  local sourceSlot,suffix=token:match("^g(%d+)(.*)$")
+  if sourceSlot then
+    sourceSlot=tonumber(sourceSlot)
+    local countText
+    countText,suffix=suffix:match("^c(%d+)(.*)$")
+    local destText
+    if not countText then countText=nil end
+    destText=suffix:match("^%.t(%d+)$")
+    if suffix~="" and not destText then
+      return false,"Invalid GET syntax. Use g<source-slot>[c<count>][.t<turtle-slot>]."
+    end
+    return getSourceSlot(sourceSlot,countText and tonumber(countText) or nil,
+      destText and tonumber(destText) or nil)
   end
   if token:sub(1,1)=="d" then
     local body=token:sub(2)
@@ -461,7 +510,7 @@ local function handleRequest(sender,m)
   if command=="status" then reply(sender,rid,command,"success",status())
   elseif command=="capabilities" then
     reply(sender,rid,command,"success",{kind="mining_turtle",version=VERSION,capabilities=CAPS,
-      notes={"ga/da use normal suck/drop","filtered GET uses generic inventory peripherals plus turtle_storage","inv/fi/cN/s inspect compatible inventory peripherals"}})
+      notes={"ga/da use normal suck/drop","filtered GET uses wired inventory-to-turtle transfers; legacy g<slot> commands use the front inventory","inv/fi/cN/s inspect compatible inventory peripherals"}})
   elseif command=="inventory" then reply(sender,rid,command,"success",inventory())
   elseif command=="inventory_inspect" then reply(sender,rid,command,"success",{inventories=inspectInventories()})
   elseif command=="inventory_find" then
