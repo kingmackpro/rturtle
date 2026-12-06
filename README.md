@@ -37,6 +37,11 @@ Run `run` with no arguments to enter run mode. Submit sequences directly, one pe
 - `2u` / `2v`: up / down.
 - `1r` / `1l`: turn right / left.
 - `ga`: suck available items from the inventory in front.
+- `g1`: get the stack from slot 1 of the inventory directly in front.
+- `g1.t1`: get from source slot 1 into turtle slot 1.
+- `g1c20.t2`: get up to 20 items from source slot 1 into turtle slot 2.
+
+Legacy `g<source-slot>[c<count>][.t<turtle-slot>]` commands use the inventory directly in front and require a wired modem on the turtle so the inventory can push into the turtle. They do not require `turtle_storage`.
 - `da`: deposit turtle inventory into the inventory in front.
 - `dfminecraft:dirt`: deposit matching dirt.
 - `dfminecraft:dirt.t1`: deposit matching dirt from turtle slot 1.
@@ -60,7 +65,7 @@ These commands scan all peripherals exposed with CC:Tweaked's generic `inventory
 
 Source inventories and source slots are always auto-detected; there is no source-slot suffix. The optional `.tN` suffix selects only the destination slot in the turtle.
 
-**Compatibility requirement:** filtered extraction uses a compatible CC:Tweaked `turtle_storage` peripheral as a staging adapter. It also needs the source inventory and staging peripheral to be reachable on a compatible wired peripheral network for `pushItems`. The turtle must have compatible storage equipped and exposed as `turtle_storage`. If this is unavailable, rturtle reports a clear error; it does not silently fall back to unfiltered `turtle.suck()`.
+**Compatibility requirement:** filtered extraction uses the source inventory `pushItems()` method to push directly to the turtle modem local name. The source inventory and turtle must share a wired modem network. No `turtle_storage` upgrade is required. Wireless modems cannot carry inventory transfers.
 
 The transfer is limited by the requested count, source contents, and turtle destination capacity. The response reports the actual moved amount and any remainder. Item tags are matched only when the inventory's item detail provides a `tags` table.
 
