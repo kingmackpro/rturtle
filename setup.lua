@@ -1,7 +1,7 @@
 -- rturtle setup manager
 local BASE="https://raw.githubusercontent.com/kingmackpro/rturtle/main/"
 local ROOT="/rturtle"
-local VERSION="2.1.0"
+local VERSION="2.1.1"
 local FILES={"remote.lua","turtle.lua","boot.lua","version.txt","setup.lua"}
 
 local function pause()
