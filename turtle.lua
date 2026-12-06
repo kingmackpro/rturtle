@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.1.0"
+local VERSION = "2.1.4"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -67,22 +67,28 @@ local function moveOne(dir)
   elseif dir=="v" then move,dig,attack=turtle.down,turtle.digDown,turtle.attackDown
   else return false,"Invalid movement direction" end
 
-  if dig then
-    for _=1,8 do
+  -- Only dig when a block is actually present. Calling dig() in an empty
+  -- space returns immediately, but retrying it with sleeps made every move slow.
+  if dig and dig and (dir=="f" and turtle.detect() or dir=="u" and turtle.detectUp() or dir=="v" and turtle.detectDown()) then
+    local detect = dir=="f" and turtle.detect or dir=="u" and turtle.detectUp or turtle.detectDown
+    for attempt=1,8 do
       if cancelled() then return false,"Cancelled" end
+      if not detect() then break end
       local ok,why=dig()
-      if ok then break end
-      if why=="Unbreakable block detected" then return false,why end
-      attack()
-      sleep(0.15)
+      if not ok and why=="Unbreakable block detected" then return false,why end
+      if detect() then
+        attack()
+        if attempt<8 then sleep(0.05) end
+      end
     end
+    if detect() then return false,"Unable to clear block" end
   end
-  for _=1,3 do
+  for attempt=1,3 do
     if cancelled() then return false,"Cancelled" end
     local ok,why=move()
     if ok then return true end
     if why=="Out of fuel" then return false,why end
-    sleep(0.2)
+    if attempt<3 then sleep(0.1) end
   end
   return false,"Movement blocked"
 end
@@ -187,7 +193,6 @@ local function tokenRun(token,to,requestId)
       local ok,why
       if op=="r" or op=="l" then ok,why=turn(op) else ok,why=moveOne(op) end
       if not ok then return false,why end
-      event(to,requestId,"progress",{token=token,completed=i,total=n})
     end
     return true,{completed=n}
   end
