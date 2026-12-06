@@ -1,8 +1,8 @@
 -- rturtle setup manager
 local BASE="https://raw.githubusercontent.com/kingmackpro/rturtle/main/"
 local ROOT="/rturtle"
-local VERSION="2.1.1"
-local FILES={"remote.lua","turtle.lua","boot.lua","version.txt","setup.lua"}
+local VERSION="2.1.2"
+local FILES={"remote.lua","turtle.lua","boot.lua","version.txt"}
 
 local function pause()
   print("")
@@ -61,6 +61,21 @@ local function updateFiles()
     local ok,err=download(name,ROOT.."/"..name)
     if ok then print("OK") else print("FAILED: "..tostring(err)); return false end
   end
+
+  -- Download the manager to a temporary file first. Replacing the currently
+  -- running setup.lua directly can leave the installed copy stale or truncated.
+  write("Downloading setup.lua ... ")
+  local temp=ROOT.."/setup.lua.new"
+  local ok,err=download("setup.lua",temp)
+  if not ok then
+    if fs.exists(temp) then fs.delete(temp) end
+    print("FAILED: "..tostring(err))
+    return false
+  end
+  local current=ROOT.."/setup.lua"
+  if fs.exists(current) then fs.delete(current) end
+  fs.move(temp,current)
+  print("OK")
   return true
 end
 
