@@ -167,10 +167,16 @@ A sequence is a whitespace-separated list of tokens. Tokens execute in order. Th
 
 | Token | Action | Example |
 |---|---|---|
-| `<count>f` | Move forward, digging obstructing blocks | `5f` |
+| `<count>f` | Move forward without digging; blocks stop movement | `5f` |
 | `<count>b` | Move backward | `3b` |
-| `<count>u` | Move up, digging obstructing blocks | `2u` |
-| `<count>v` | Move down, digging obstructing blocks | `2v` |
+| `<count>u` | Move up without digging; blocks stop movement | `2u` |
+| `<count>v` | Move down without digging; blocks stop movement | `2v` |
+| `fd<count>` | Dig the block in front without moving | `fd1` |
+| `ud<count>` | Dig the block above without moving | `ud1` |
+| `vd<count>` | Dig the block below without moving | `vd1` |
+| `fmd<count>` | Dig forward if blocked, then move forward that many steps | `fmd5` |
+| `umd<count>` | Dig above if blocked, then move up that many steps | `umd2` |
+| `vmd<count>` | Dig below if blocked, then move down that many steps | `vmd2` |
 | `<count>r` | Turn right | `1r` |
 | `<count>l` | Turn left | `1l` |
 | `p<slot>` | Place from a turtle slot in front | `p1` |
@@ -200,7 +206,7 @@ A sequence is a whitespace-separated list of tokens. Tokens execute in order. Th
 Tokens are separated by spaces. For example:
 
 ```text
-5f 1r 3f tc tcf:andesite_alloy
+5f 1r fd1 fmd5 tc tcf:andesite_alloy
 ```
 
 ## Movement and placement
@@ -406,7 +412,9 @@ The agent currently handles these request command names:
 | `deposit_all` | none |
 | `deposit_filter` | `filter`, optional `slot` and `count` |
 | `turn` | `direction` (`r` or `l`) |
-| `move` | `direction`, optional `count` (clamped to 1–256) |
+| `move` | `direction`, optional `count` (clamped to 1–256); never digs |
+| `dig` | `direction` (`f`, `u`, or `v`); digs one block without moving |
+| `move_dig` | `direction` (`f`, `u`, or `v`), optional `count` (clamped to 1–256); digs obstructions then moves |
 | `exec` | `text` or `raw` sequence string |
 
 The controller's `send` command is a low-level request interface. The sequence language is the simplest interface for normal interactive use.
@@ -481,7 +489,7 @@ Use **Configure** to correct the role or token, or **Install / Update** to reins
 - Use a private, trusted modem network and keep the token secret.
 - Set `controller_id` on the turtle to restrict accepted requests to one controller computer ID.
 - Do not expose a trusted Rednet network to untrusted players or computers.
-- Commands can move the turtle, place blocks, and transfer items. Only connect controllers you trust.
+- Commands can move the turtle, explicitly dig blocks, place blocks, and transfer items. Only connect controllers you trust.
 
 ## Known limitations
 
