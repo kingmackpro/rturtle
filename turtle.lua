@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.3.1"
+local VERSION = "2.3.2"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -179,17 +179,20 @@ local function inspectInventories(includeEmpty)
     local okList,items=pcall(entry.inv.list)
     if okSize and type(size)=="number" and okList and type(items)=="table" then
       local slots,occupied,total={},0,0
-      for slot=1,size do
-        local item=items[slot]
-        if item then
-          occupied=occupied+1
-          total=total+(item.count or 0)
-          slots[#slots+1]={slot=slot,name=item.name,count=item.count or 0}
-        elseif includeEmpty then
-          slots[#slots+1]={slot=slot,name=nil,count=0}
+      -- Iterate only occupied entries. Do not walk every slot in large vaults.
+      for slot,item in pairs(items) do
+        occupied=occupied+1
+        total=total+(item.count or 0)
+        slots[#slots+1]={slot=slot,name=item.name,count=item.count or 0}
+      end
+      if includeEmpty then
+        for slot=1,size do
+          if not items[slot] then slots[#slots+1]={slot=slot,name=nil,count=0} end
         end
       end
-      result[#result+1]={name=entry.name,size=size,occupied=occupied,totalItems=total,slots=slots}
+      table.sort(slots,function(a,b) return a.slot<b.slot end)
+      result[#result+1]={name=entry.name,size=size,occupied=occupied,totalItems=total,
+        empty=size-occupied,slots=slots}
     end
   end
   return result
@@ -233,11 +236,11 @@ local function checkSlot(slot)
   for _,entry in ipairs(inventoryPeripherals()) do
     local ok,size=pcall(entry.inv.size)
     if ok and slot<=size then
-      local good,detail=pcall(entry.inv.getItemDetail,slot)
-      if good then
-        results[#results+1]={inventory=entry.name,slot=slot,empty=detail==nil,
-          name=detail and detail.name or nil,count=detail and detail.count or 0,
-          max=slotLimit(entry.inv,slot,detail),full=detail~=nil and detail.count>=slotLimit(entry.inv,slot,detail) or false}
+      local good,items=pcall(entry.inv.list)
+      if good and type(items)=="table" then
+        local item=items[slot]
+        results[#results+1]={inventory=entry.name,slot=slot,empty=item==nil,
+          name=item and item.name or nil,count=item and item.count or 0}
       end
     end
   end
@@ -248,18 +251,17 @@ local function checkAllSlots()
   local results={}
   for _,entry in ipairs(inventoryPeripherals()) do
     local ok,size=pcall(entry.inv.size)
-    if ok then
+    local good,items=pcall(entry.inv.list)
+    if ok and type(size)=="number" and good and type(items)=="table" then
       local slots={}
-      for slot=1,size do
-        local good,detail=pcall(entry.inv.getItemDetail,slot)
-        if good then
-          local limit=slotLimit(entry.inv,slot,detail)
-          slots[#slots+1]={slot=slot,empty=detail==nil,name=detail and detail.name or nil,
-            count=detail and detail.count or 0,max=limit,
-            full=detail~=nil and detail.count>=limit or false}
-        end
+      -- c reports occupied slots only plus the empty-slot count; list() is a
+      -- snapshot of the whole inventory and avoids per-slot detail calls.
+      for slot,item in pairs(items) do
+        slots[#slots+1]={slot=slot,empty=false,name=item.name,count=item.count or 0}
       end
-      results[#results+1]={inventory=entry.name,slots=slots}
+      table.sort(slots,function(a,b) return a.slot<b.slot end)
+      results[#results+1]={inventory=entry.name,size=size,occupied=#slots,
+        empty=size-#slots,slots=slots}
     end
   end
   return true,{inventories=results}
@@ -269,24 +271,30 @@ local function inventorySpace()
   local result,total,empty,partial={},0,0,0
   for _,entry in ipairs(inventoryPeripherals()) do
     local ok,size=pcall(entry.inv.size)
-    if ok then
-      local good,items=pcall(entry.inv.list)
-      if good then
-        local slots={}
-        for slot=1,size do
-          local detail=items[slot]
-          local limit=slotLimit(entry.inv,slot,detail)
-          local count=detail and detail.count or 0
-          local free=math.max(0,limit-count)
-          total=total+free
-          if not detail then empty=empty+1 elseif free>0 then partial=partial+1 end
-          slots[#slots+1]={slot=slot,name=detail and detail.name or nil,count=count,limit=limit,free=free}
-        end
-        result[#result+1]={inventory=entry.name,slots=slots}
+    local good,items=pcall(entry.inv.list)
+    if ok and type(size)=="number" and good and type(items)=="table" then
+      local occupied,freeKnown=0,0
+      for _,item in pairs(items) do
+        occupied=occupied+1
+        local limit=item.maxCount or 64
+        local free=math.max(0,limit-(item.count or 0))
+        freeKnown=freeKnown+free
+        if free>0 then partial=partial+1 end
       end
+      local emptySlots=math.max(0,size-occupied)
+      -- Empty-slot capacity is estimated at the usual 64 items per slot.
+      -- Avoid getItemLimit() for every empty slot: that is especially costly
+      -- on large Create vaults and many peripherals.
+      local estimatedFree=freeKnown+(emptySlots*64)
+      total=total+estimatedFree
+      empty=empty+emptySlots
+      result[#result+1]={inventory=entry.name,size=size,occupied=occupied,
+        emptySlots=emptySlots,partialSlots=partial,estimatedFree=estimatedFree,
+        freeInOccupiedSlots=freeKnown}
     end
   end
-  return {inventories=result,totalFree=total,emptySlots=empty,partialSlots=partial}
+  return {inventories=result,totalEstimatedFree=total,emptySlots=empty,
+    partialSlots=partial,capacityNote="Empty slots estimated at 64 items each; occupied-slot free space uses item maxCount when available."}
 end
 
 local function turtleCapacity(itemName,destSlot,itemMax)
