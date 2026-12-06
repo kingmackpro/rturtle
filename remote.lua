@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.4.0"
+local VERSION = "2.4.3"
 local modem = false
 local selectedId, devices = nil, {}
 local seq = 0
@@ -62,11 +62,11 @@ local function showHelp()
   print("rturtle universal remote v" .. VERSION)
   print("devices | connect <id> | disconnect | caps | status | inventory")
   print("send <command> [text] | run [sequence] | cancel | help | quit")
-  print("Run mode: movement + p<slot> place | m<from>t<to>[c<count>] move | e<slot> equip-left | u unequip-left.")
+  print("Run mode: movement + p<slot> place | m<from>t<to>[c<count>] move | e<slot> equip-right | u unequip-right.")
   print("tc (all turtle slots) | tc<slot> (one slot) | c/c<slot> scan external inventories.")
   print("inv (fast) | inv* (all slots) | fi:<item|#tag|*> (bare item names match any namespace) | c<slot> | s")
   print("g<source-slot>[c<count>][.t<turtle-slot>] | gc<count>f<item-id>[.t<turtle-slot>]")
-  print("Examples: p1 | p1u | m1t2 | m1t2c20 | e3 | u | tc | tc1 | g1 | g1c20.t2")
+  print("Examples: p1 | p1u | m1t2 | m1t2c20 | e3 (equip right) | u (unequip right) | tc | tc1 | g1 | g1c20.t2")
 end
 
 local function receiveLoop()
