@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.4.1"
+local VERSION = "2.4.2"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -52,7 +52,7 @@ local function status()
 end
 
 local CAPS={"status","capabilities","inventory","exec","move","turn","place","inventory_move","equip_left","unequip_left","get_all","deposit_all","deposit_filter",
-  "inventory_inspect","inventory_find","inventory_check","inventory_space","turtle_inventory_find","get_filter","cancel"}
+  "inventory_inspect","inventory_find","inventory_check","inventory_space","turtle_inventory_find","get_filter","dig","move_dig","cancel"}
 
 local function cancelled() return cancelRequested end
 local function fuelOK()
@@ -60,38 +60,52 @@ local function fuelOK()
   return f=="unlimited" or f>0
 end
 
+local function directionFunctions(dir)
+  if dir=="f" then return turtle.forward,turtle.detect,turtle.dig,turtle.attack
+  elseif dir=="b" then return turtle.back,nil,nil,turtle.attack
+  elseif dir=="u" then return turtle.up,turtle.detectUp,turtle.digUp,turtle.attackUp
+  elseif dir=="v" then return turtle.down,turtle.detectDown,turtle.digDown,turtle.attackDown end
+  return nil,nil,nil,nil
+end
+
+-- Normal movement is deliberately non-destructive: blocks stop the turtle.
 local function moveOne(dir)
   if cancelled() then return false,"Cancelled" end
   if not fuelOK() then return false,"Out of fuel" end
-  local move,dig,attack
-  if dir=="f" then move,dig,attack=turtle.forward,turtle.dig,turtle.attack
-  elseif dir=="b" then move,attack=turtle.back,turtle.attack
-  elseif dir=="u" then move,dig,attack=turtle.up,turtle.digUp,turtle.attackUp
-  elseif dir=="v" then move,dig,attack=turtle.down,turtle.digDown,turtle.attackDown
-  else return false,"Invalid movement direction" end
-
-  if dig and (dir=="f" and turtle.detect() or dir=="u" and turtle.detectUp() or dir=="v" and turtle.detectDown()) then
-    local detect = dir=="f" and turtle.detect or dir=="u" and turtle.detectUp or turtle.detectDown
-    for attempt=1,8 do
-      if cancelled() then return false,"Cancelled" end
-      if not detect() then break end
-      local ok,why=dig()
-      if not ok and why=="Unbreakable block detected" then return false,why end
-      if detect() then
-        attack()
-        if attempt<8 then sleep(0.05) end
-      end
-    end
-    if detect() then return false,"Unable to clear block" end
-  end
+  local move,_,_,attack=directionFunctions(dir)
+  if not move then return false,"Invalid movement direction" end
   for attempt=1,3 do
     if cancelled() then return false,"Cancelled" end
     local ok,why=move()
     if ok then return true end
     if why=="Out of fuel" then return false,why end
+    if attack then attack() end
     if attempt<3 then sleep(0.1) end
   end
-  return false,"Movement blocked"
+  return false,"Movement blocked (digging is disabled for normal movement)"
+end
+
+-- Explicit dig removes the block in one direction without moving the turtle.
+local function digOne(dir)
+  if cancelled() then return false,"Cancelled" end
+  local _,detect,dig=directionFunctions(dir)
+  if not detect or not dig then return false,"Dig direction must be f, u, or v" end
+  if not detect() then return true,{dug=false,direction=dir,reason="No block detected"} end
+  for attempt=1,8 do
+    if cancelled() then return false,"Cancelled" end
+    local ok,why=dig()
+    if not ok and why=="Unbreakable block detected" then return false,why end
+    if not detect() then return true,{dug=ok,direction=dir} end
+    if attempt<8 then sleep(0.05) end
+  end
+  return false,"Unable to dig block"
+end
+
+-- Move-and-dig is opt-in and repeats the dig/move cycle for each step.
+local function moveDigOne(dir)
+  local ok,data=digOne(dir)
+  if not ok then return false,data end
+  return moveOne(dir)
 end
 
 local function turn(dir)
@@ -570,6 +584,10 @@ local function storage(token)
   if equipSlot then return equipLeft(equipSlot) end
   if token=="u" then return unequipLeft() end
   if token=="tc" then return true,{slots=inventory(),totalSlots=16} end
+  local digDir=token:match("^([fuv])d%d*$")
+  if digDir then return digOne(digDir) end
+  local moveDigDir=token:match("^([fuv])md%d*$")
+  if moveDigDir then return moveDigOne(moveDigDir) end
   local turtleCheck=tonumber(token:match("^tc(%d+)$"))
   if turtleCheck then return turtleSlotInfo(turtleCheck) end
   if token=="ga" then return getAll() end
@@ -653,7 +671,7 @@ local function tokenRun(token,to,requestId)
     return true,{completed=n}
   end
   if token=="tc" or token:match("^tc%d+$") or token:match("^p%d+[fud]?$") or token:match("^m%d+") or token:match("^e%d+$") or token=="u" or token=="ga" or token=="da" or token=="inv" or token=="inv*" or token=="s" or token=="c" or token:match("^c%d+$")
-    or token:match("^fi:") or token:match("^tcf:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" or token:match("^e%d+$") or token=="u" then
+    or token:match("^[fuv]d%d*$") or token:match("^[fuv]md%d*$") or token:match("^fi:") or token:match("^tcf:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" or token:match("^e%d+$") or token=="u" then
     return storage(token)
   end
   return false,"Unknown sequence token: "..token
@@ -682,6 +700,13 @@ local function handleRequest(sender,m)
     reply(sender,rid,command,"success",{kind="mining_turtle",version=VERSION,capabilities=CAPS,
       notes={"ga/da use normal suck/drop","filtered GET uses wired inventory-to-turtle transfers; legacy g<slot> commands use the front inventory","inv/fi/cN/s inspect compatible inventory peripherals"}})
   elseif command=="inventory" then reply(sender,rid,command,"success",{slots=inventory(),totalSlots=16})
+  elseif command=="dig" then
+    local ok,data=digOne(args.direction or "f"); reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
+  elseif command=="move_dig" then
+    local direction=args.direction or "f"
+    local count=math.max(1,math.min(256,tonumber(args.count) or 1))
+    for i=1,count do local ok,why=moveDigOne(direction); if not ok then reply(sender,rid,command,"error",{completed=i-1},why); return end end
+    reply(sender,rid,command,"success",{moved=count,digging=true})
   elseif command=="place" then
     local ok,data=placeBlock(tonumber(args.slot) or 0,args.direction or "f")
     reply(sender,rid,command,ok and "success" or "error",ok and data or nil,ok and nil or data)
