@@ -88,7 +88,7 @@ local function configure(existing)
       local n=tonumber(controller)
       if not n then print("Controller ID must be numeric."); return nil end
       cfg.controller_id=n
-    elseif cfg.controller_id==nil then
+    elseif controller=="any" or controller=="*" then
       cfg.controller_id=nil
     end
   else
