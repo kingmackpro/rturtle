@@ -30,7 +30,9 @@ The installed setup manager is also stored at `/rturtle/setup.lua`. The shared c
 
 ## Controller commands
 
-`devices`, `connect <id>`, `disconnect`, `caps`, `status`, `inventory`, `send <command> [text]`, `run <sequence>`, `cancel`, `help`, `quit`.
+`devices`, `connect <id>`, `disconnect`, `caps`, `status`, `inventory`, `send <command> [text]`, `run [sequence]`, `cancel`, `help`, `quit`.
+
+Run `run` with no arguments to enter run mode. You can then submit sequences directly, one per line (for example, `5f 1r 5f ga da`) without typing `run` each time. Enter `exit` to leave run mode; `quit` closes the controller.
 
 The controller is generic: new agents can implement `remote_system_v2` and advertise their own capabilities without requiring controller code changes.
 
