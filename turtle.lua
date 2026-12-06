@@ -254,14 +254,16 @@ local function checkAllSlots()
     local good,items=pcall(entry.inv.list)
     if ok and type(size)=="number" and good and type(items)=="table" then
       local slots={}
-      -- c reports occupied slots only plus the empty-slot count; list() is a
-      -- snapshot of the whole inventory and avoids per-slot detail calls.
-      for slot,item in pairs(items) do
-        slots[#slots+1]={slot=slot,empty=false,name=item.name,count=item.count or 0}
+      -- Build the full slot view locally from one list() snapshot.
+      local occupied=0
+      for slot=1,size do
+        local item=items[slot]
+        if item then occupied=occupied+1 end
+        slots[#slots+1]={slot=slot,empty=item==nil,name=item and item.name or nil,
+          count=item and item.count or 0}
       end
-      table.sort(slots,function(a,b) return a.slot<b.slot end)
-      results[#results+1]={inventory=entry.name,size=size,occupied=#slots,
-        empty=size-#slots,slots=slots}
+      results[#results+1]={inventory=entry.name,size=size,occupied=occupied,
+        empty=size-occupied,slots=slots}
     end
   end
   return true,{inventories=results}
@@ -289,7 +291,7 @@ local function inventorySpace()
       total=total+estimatedFree
       empty=empty+emptySlots
       result[#result+1]={inventory=entry.name,size=size,occupied=occupied,
-        emptySlots=emptySlots,partialSlots=partial,estimatedFree=estimatedFree,
+        emptySlots=emptySlots,partialSlots=partialHere,estimatedFree=estimatedFree,
         freeInOccupiedSlots=freeKnown}
     end
   end
