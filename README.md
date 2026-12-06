@@ -52,7 +52,7 @@ These commands scan all peripherals exposed with CC:Tweaked's generic `inventory
 
 - `inv`: fast inventory overview showing occupied slots only, with counts and totals.
 - `inv*`: detailed view showing every slot, including empty slots.
-- `fi:dirt` or `fi:minecraft:dirt`: find dirt across detected inventories. The `minecraft:` namespace is optional for vanilla items.
+- `fi:dirt` or `fi:minecraft:dirt`: find dirt across detected inventories. An unqualified name matches that item path in any namespace (for example, `fi:andesite` matches `minecraft:andesite` and `create:andesite` if both exist). Use a namespace to restrict the search.
 - `fi:#logs` or `fi:#minecraft:logs`: search an item tag; the `minecraft:` namespace is optional for vanilla tags.
 - `fi:#minecraft:logs`: find items whose detail exposes the requested item tag.
 - `fi:*`: list all occupied slots.
@@ -71,7 +71,7 @@ Source inventories and source slots are always auto-detected; there is no source
 
 **Compatibility requirement:** filtered extraction uses the source inventory `pushItems()` method to push directly to the turtle modem local name. The source inventory and turtle must share a wired modem network. No `turtle_storage` upgrade is required. Wireless modems cannot carry inventory transfers.
 
-The transfer is limited by the requested count, source contents, and turtle destination capacity. The response reports the actual moved amount and any remainder. Item tags are matched only when the inventory's item detail provides a `tags` table. Vanilla IDs and tags may omit `minecraft:`; modded IDs should keep their namespace, e.g. `create:andesite_alloy`.
+The transfer is limited by the requested count, source contents, and turtle destination capacity. The response reports the actual moved amount and any remainder. Item tags are matched only when the inventory's item detail provides a `tags` table. Unqualified item names match across all namespaces; use a namespace to restrict the search, e.g. `fi:create:andesite`.
 
 ## Performance and command batching
 
