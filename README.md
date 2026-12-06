@@ -50,8 +50,9 @@ Legacy `g<source-slot>[c<count>][.t<turtle-slot>]` commands use the inventory di
 
 These commands scan all peripherals exposed with CC:Tweaked's generic `inventory` type, including compatible modded inventories. Inventories attached directly or available over a connected wired-modem network can be discovered. Modded blocks which do not expose the generic inventory interface cannot be inspected by this adapter.
 
-- `inv`: list every detected inventory and every slot, including empty slots.
-- `fi:minecraft:dirt`: find exact item IDs across detected inventories.
+- `inv`: fast inventory overview showing occupied slots only, with counts and totals.
+- `inv*`: detailed view showing every slot, including empty slots.
+- `fi:minecraft:dirt`: find exact item IDs across detected inventories. Exact-ID searches use the inventory `list()` result directly to reduce peripheral calls.
 - `fi:#minecraft:logs`: find items whose detail exposes the requested item tag.
 - `fi:*`: list all occupied slots.
 - `c`: inspect every slot in every detected inventory.
