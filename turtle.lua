@@ -282,19 +282,19 @@ local function inventorySpace()
   return {inventories=result,totalFree=total,emptySlots=empty,partialSlots=partial}
 end
 
-local function turtleCapacity(itemName,destSlot)
+local function turtleCapacity(itemName,destSlot,itemMax)
   local slots={}
   if destSlot then
     local detail=turtle.getItemDetail(destSlot)
     if detail and detail.name~=itemName then return 0 end
-    local limit=detail and detail.maxCount or 64
+    local limit=detail and detail.maxCount or itemMax or 64
     return math.max(0,limit-(detail and detail.count or 0))
   end
   local total=0
   for slot=1,16 do
     local detail=turtle.getItemDetail(slot)
     if not detail then
-      total=total+64
+      total=total+(itemMax or 64)
     elseif detail.name==itemName then
       total=total+math.max(0,(detail.maxCount or 64)-detail.count)
     end
@@ -342,7 +342,7 @@ local function getFiltered(filter,count,destSlot)
           local stageDetail=storageItems[stageSlot]
           local stageLimit=(stageDetail and (stageDetail.maxCount or 64) or 64)
           local stageFree=stageLimit-(stageDetail and stageDetail.count or 0)
-          local turtleFree=turtleCapacity(item.name,destSlot)
+          local turtleFree=turtleCapacity(item.name,destSlot,detail and detail.maxCount)
           local amount=math.min(remaining,item.count or 0,math.max(0,stageFree),turtleFree)
           if amount>0 then
             local pushedOK,pushed=pcall(entry.inv.pushItems,storageName,sourceSlot,amount,stageSlot)
