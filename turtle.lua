@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.3.3"
+local VERSION = "2.3.4"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -127,8 +127,22 @@ local function depositAll()
   return true,{moved=moved}
 end
 
+local function normalizeFilter(filter)
+  if type(filter)~="string" then return filter end
+  filter=filter:lower()
+  if filter=="" or filter=="*" then return filter end
+  if filter:sub(1,1)=="#" then
+    local tag=filter:sub(2)
+    if tag~="" and not tag:find(":",1,true) then return "#minecraft:"..tag end
+    return filter
+  end
+  if not filter:find(":",1,true) then return "minecraft:"..filter end
+  return filter
+end
+
 local function matches(detail, filter)
   if not detail then return false end
+  filter=normalizeFilter(filter)
   if filter=="*" then return true end
   if filter:sub(1,1)=="#" then
     local tag=filter:sub(2)
@@ -200,6 +214,7 @@ end
 
 local function findItems(filter)
   if type(filter)~="string" or filter=="" then return false,"Usage: fi:<item-id|#tag|*>" end
+  filter=normalizeFilter(filter)
   local results,total={},0
   local wantsTags=filter:sub(1,1)=="#"
   for _,entry in ipairs(inventoryPeripherals()) do
@@ -372,6 +387,7 @@ end
 
 local function getFiltered(filter,count,destSlot)
   if type(filter)~="string" or filter=="" then return false,"Missing item filter" end
+  filter=normalizeFilter(filter)
   count=tonumber(count)
   if not count or count<1 or count%1~=0 then return false,"Item count must be a positive whole number" end
   if destSlot and (destSlot<1 or destSlot>16 or destSlot%1~=0) then return false,"Turtle destination slot must be 1-16" end
@@ -414,6 +430,7 @@ end
 
 local function depositFilter(filter, turtleSlot, count)
   if type(filter)~="string" or filter=="" then return false,"Missing item filter" end
+  filter=normalizeFilter(filter)
   local first,last=turtleSlot or 1,turtleSlot or 16
   if first<1 or last>16 then return false,"Turtle slot must be 1-16" end
   local remaining=count
