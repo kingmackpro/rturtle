@@ -237,6 +237,27 @@ local function checkSlot(slot)
   return true,{slot=slot,results=results}
 end
 
+local function checkAllSlots()
+  local results={}
+  for _,entry in ipairs(inventoryPeripherals()) do
+    local ok,size=pcall(entry.inv.size)
+    if ok then
+      local slots={}
+      for slot=1,size do
+        local good,detail=pcall(entry.inv.getItemDetail,slot)
+        if good then
+          local limit=slotLimit(entry.inv,slot,detail)
+          slots[#slots+1]={slot=slot,empty=detail==nil,name=detail and detail.name or nil,
+            count=detail and detail.count or 0,max=limit,
+            full=detail~=nil and detail.count>=limit or false}
+        end
+      end
+      results[#results+1]={inventory=entry.name,slots=slots}
+    end
+  end
+  return true,{inventories=results}
+end
+
 local function inventorySpace()
   local result,total,empty,partial={},0,0,0
   for _,entry in ipairs(inventoryPeripherals()) do
@@ -368,6 +389,7 @@ local function storage(token)
   if token=="da" then return depositAll() end
   if token=="inv" then return true,{inventories=inspectInventories()} end
   if token=="s" then return true,inventorySpace() end
+  if token=="c" then return checkAllSlots() end
   local slot=tonumber(token:match("^c(%d+)$"))
   if slot then return checkSlot(slot) end
   local filter=token:match("^fi:(.+)$")
@@ -411,7 +433,7 @@ local function tokenRun(token,to,requestId)
     end
     return true,{completed=n}
   end
-  if token=="ga" or token=="da" or token=="inv" or token=="s" or token:match("^c%d+$")
+  if token=="ga" or token=="da" or token=="inv" or token=="s" or token=="c" or token:match("^c%d+$")
     or token:match("^fi:") or token:match("^gc") or token:sub(1,1)=="g" or token:sub(1,1)=="d" then
     return storage(token)
   end
