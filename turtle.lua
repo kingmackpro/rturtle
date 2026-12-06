@@ -2,7 +2,7 @@
 local ROOT = "/rturtle"
 local cfg = dofile(ROOT .. "/config.lua")
 local PROTOCOL, TOKEN = cfg.PROTOCOL, cfg.TOKEN
-local VERSION = "2.3.4"
+local VERSION = "2.3.5"
 local running, cancelRequested = false, false
 local activeRequest = nil
 
@@ -136,19 +136,23 @@ local function normalizeFilter(filter)
     if tag~="" and not tag:find(":",1,true) then return "#minecraft:"..tag end
     return filter
   end
-  if not filter:find(":",1,true) then return "minecraft:"..filter end
+  -- Keep unqualified names unqualified: they match the path portion of any
+  -- namespace (minecraft:dirt, create:dirt, etc.).
   return filter
 end
 
 local function matches(detail, filter)
-  if not detail then return false end
+  if not detail or type(detail.name)~="string" then return false end
   filter=normalizeFilter(filter)
   if filter=="*" then return true end
   if filter:sub(1,1)=="#" then
     local tag=filter:sub(2)
     return type(detail.tags)=="table" and detail.tags[tag]==true
   end
-  return detail.name==filter
+  local itemName=detail.name:lower()
+  if filter:find(":",1,true) then return itemName==filter end
+  local path=itemName:match("^[^:]+:(.+)$") or itemName
+  return path==filter
 end
 
 local function inventoryPeripherals()
