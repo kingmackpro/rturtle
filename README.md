@@ -43,7 +43,7 @@ Run `run` with no arguments to enter run mode. Submit sequences directly, one pe
 
 Legacy `g<source-slot>[c<count>][.t<turtle-slot>]` commands use the inventory directly in front and require a wired modem on the turtle so the inventory can push into the turtle. They do not require `turtle_storage`.
 - `da`: deposit turtle inventory into the inventory in front.
-- `dfminecraft:dirt`: deposit matching dirt.
+- `dfdirt` or `dfminecraft:dirt`: deposit matching dirt.
 - `dfminecraft:dirt.t1`: deposit matching dirt from turtle slot 1.
 
 ## Inventory inspection commands
@@ -52,7 +52,8 @@ These commands scan all peripherals exposed with CC:Tweaked's generic `inventory
 
 - `inv`: fast inventory overview showing occupied slots only, with counts and totals.
 - `inv*`: detailed view showing every slot, including empty slots.
-- `fi:minecraft:dirt`: find exact item IDs across detected inventories. Exact-ID searches use the inventory `list()` result directly to reduce peripheral calls.
+- `fi:dirt` or `fi:minecraft:dirt`: find dirt across detected inventories. The `minecraft:` namespace is optional for vanilla items.
+- `fi:#logs` or `fi:#minecraft:logs`: search an item tag; the `minecraft:` namespace is optional for vanilla tags.
 - `fi:#minecraft:logs`: find items whose detail exposes the requested item tag.
 - `fi:*`: list all occupied slots.
 - `c`: inspect every slot in every detected inventory.
@@ -61,14 +62,16 @@ These commands scan all peripherals exposed with CC:Tweaked's generic `inventory
 
 ## Filtered extraction
 
-- `gc32fminecraft:dirt`: find dirt across detected inventories and request up to 32 items into any available turtle slot.
+- `gc32fdirt`: find dirt across detected inventories and request up to 32 items into any available turtle slot.
+- `gc32fdirt.t1`: same, targeting turtle slot 1.
+- Fully qualified IDs such as `gc32fcreate:andesite_alloy` remain supported.
 - `gc32fminecraft:dirt.t1`: same, targeting turtle slot 1.
 
 Source inventories and source slots are always auto-detected; there is no source-slot suffix. The optional `.tN` suffix selects only the destination slot in the turtle.
 
 **Compatibility requirement:** filtered extraction uses the source inventory `pushItems()` method to push directly to the turtle modem local name. The source inventory and turtle must share a wired modem network. No `turtle_storage` upgrade is required. Wireless modems cannot carry inventory transfers.
 
-The transfer is limited by the requested count, source contents, and turtle destination capacity. The response reports the actual moved amount and any remainder. Item tags are matched only when the inventory's item detail provides a `tags` table.
+The transfer is limited by the requested count, source contents, and turtle destination capacity. The response reports the actual moved amount and any remainder. Item tags are matched only when the inventory's item detail provides a `tags` table. Vanilla IDs and tags may omit `minecraft:`; modded IDs should keep their namespace, e.g. `create:andesite_alloy`.
 
 ## Performance and command batching
 
