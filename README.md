@@ -16,7 +16,15 @@ The setup program installs the selected runtime, a persistent config, and a star
 
 ## Maintenance
 
-Run setup again at any time:
+After the first installation, you do **not** need to fetch the setup program again. Run the local copy:
+
+```lua
+shell.run("/rturtle/setup.lua")
+```
+
+The local setup manager can configure, update, or uninstall rturtle. Its **Install / Update** option fetches the latest project files from GitHub while preserving `/rturtle/config.lua`.
+
+To install on a new device, run the one-time bootstrap command:
 
 ```lua
 wget run https://raw.githubusercontent.com/kingmackpro/rturtle/main/setup.lua
