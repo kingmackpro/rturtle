@@ -584,10 +584,28 @@ local function storage(token)
   if equipSlot then return equipLeft(equipSlot) end
   if token=="u" then return unequipLeft() end
   if token=="tc" then return true,{slots=inventory(),totalSlots=16} end
-  local digDir=token:match("^([fuv])d%d*$")
-  if digDir then return digOne(digDir) end
-  local moveDigDir=token:match("^([fuv])md%d*$")
-  if moveDigDir then return moveDigOne(moveDigDir) end
+  local digDir,digCount=token:match("^([fuv])d(%d+)$")
+  if digDir then
+    digCount=tonumber(digCount)
+    if digCount<1 or digCount>256 then return false,"Dig count must be 1-256" end
+    local result
+    for i=1,digCount do
+      local ok,data=digOne(digDir)
+      if not ok then return false,{completed=i-1,reason=data} end
+      result=data
+    end
+    return true,{completed=digCount,direction=digDir,last=result}
+  end
+  local moveDigDir,moveDigCount=token:match("^([fuv])md(%d+)$")
+  if moveDigDir then
+    moveDigCount=tonumber(moveDigCount)
+    if moveDigCount<1 or moveDigCount>256 then return false,"Move-dig count must be 1-256" end
+    for i=1,moveDigCount do
+      local ok,data=moveDigOne(moveDigDir)
+      if not ok then return false,{completed=i-1,reason=data} end
+    end
+    return true,{moved=moveDigCount,direction=moveDigDir,digging=true}
+  end
   local turtleCheck=tonumber(token:match("^tc(%d+)$"))
   if turtleCheck then return turtleSlotInfo(turtleCheck) end
   if token=="ga" then return getAll() end
