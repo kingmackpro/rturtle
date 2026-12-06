@@ -2,7 +2,7 @@
 
 **rturtle** is a Rednet-based controller and agent system for [CC:Tweaked](https://tweaked.cc/). It turns an Advanced Computer into a universal remote and a Mining Turtle into a remotely controlled executor. The controller discovers agents and their advertised capabilities instead of being tightly coupled to one fixed turtle feature set.
 
-> **Current project version:** 2.4.1  
+> **Current project version:** 2.4.3  
 > **Runtime:** ComputerCraft / CC:Tweaked Lua  
 > **Network:** Rednet over wired or wireless modems
 
@@ -37,7 +37,7 @@ rturtle is split into two roles:
 
 The controller is intended to stay generic. An agent announces its device kind, version, and capability list during discovery. The controller can ask an agent for its capabilities at runtime and issue generic requests.
 
-The current turtle agent implements movement, turns, placement, turtle inventory operations, compatible external inventory inspection, filtered transfers, cancellation, and left-side attachment management.
+The current turtle agent implements movement, turns, placement, turtle inventory operations, compatible external inventory inspection, filtered transfers, cancellation, and right-side attachment management.
 
 ## How it works
 
@@ -185,8 +185,8 @@ A sequence is a whitespace-separated list of tokens. Tokens execute in order. Th
 | `m<from>t<to>` | Move a stack between turtle slots | `m1t2` |
 | `m<from>t<to>c<count>` | Move up to a count between turtle slots | `m1t2c20` |
 | `m<from>c<count>t<to>` | Alternate count placement | `m1c20t2` |
-| `e<slot>` | Equip an item as the left upgrade | `e3` |
-| `u` | Unequip the left upgrade into an empty slot | `u` |
+| `e<slot>` | Equip an item as the right upgrade | `e3` |
+| `u` | Unequip the right upgrade into an empty slot | `u` |
 | `tc` | Inspect all 16 turtle slots | `tc` |
 | `tc<slot>` | Inspect one turtle slot | `tc1` |
 | `tcf:<filter>` | Find matching items in the turtle inventory | `tcf:andesite_alloy` |
@@ -211,7 +211,7 @@ Tokens are separated by spaces. For example:
 
 ## Movement and placement
 
-- Forward, up, and down movement attempt to clear obstructing blocks before moving.
+- Forward, up, and down movement do not dig; obstructing blocks stop movement.
 - Backward movement does not dig.
 - Movement checks fuel and observes cancellation requests.
 - Movement attempts are retried a limited number of times. A blocked move or an unbreakable block returns an error.
@@ -349,14 +349,14 @@ This legacy form only reads the inventory directly in front of the turtle. It us
 - An inventory adapter must expose compatible `size()` and `list()` methods. Transfers additionally need `pushItems()`.
 - Large inventories may be truncated in detailed output to keep responses manageable.
 
-### Left-side upgrade safety
+### Right-side upgrade safety
 
 rturtle intentionally limits attachment management:
 
-- `e<slot>` equips an inventory item using the left-side equip API.
-- `u` unequips the left upgrade into an empty turtle inventory slot.
-- The right attachment is never queried or modified by the attachment-management code.
-- A modem detected on the left is treated as protected; equip and unequip are disabled in that case.
+- `e<slot>` equips an inventory item using the right-side equip API.
+- `u` unequips the right upgrade into an empty turtle inventory slot.
+- The left attachment is ignored by attachment management; it can remain a modem while rturtle manages the right attachment.
+- A modem detected on the right is treated as protected; equip and unequip are disabled in that case.
 - Wireless modem items are blocked from being equipped through rturtle.
 - Unequipping requires at least one empty turtle inventory slot.
 
@@ -373,8 +373,8 @@ move
 turn
 place
 inventory_move
-equip_left
-unequip_left
+equip_right
+unequip_right
 get_all
 deposit_all
 deposit_filter
@@ -470,7 +470,7 @@ The legacy `g<slot>` command needs a compatible inventory directly in front of t
 
 ### Unequip fails
 
-Free at least one turtle inventory slot. rturtle needs an empty slot to receive the left upgrade. If a modem is on the left, attachment operations are intentionally blocked.
+Free at least one turtle inventory slot. rturtle needs an empty slot to receive the right upgrade. If a modem is on the right, attachment operations are intentionally blocked.
 
 ### Startup or configuration problems
 
